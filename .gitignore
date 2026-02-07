@@ -1,0 +1,33 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.DS_Store
+
+# Local config
+local.properties
+
+# Kotlin
+*.class
+
+# ONNX model conversion intermediate files
+model_conversion/*.onnx
+model_conversion/*.onnx.data
+model_conversion/__pycache__/
+
+# Python venv
+venv/
+.venv/
+
+# APK signing
+*.jks
+*.keystore
+
+# Logs
+*.log

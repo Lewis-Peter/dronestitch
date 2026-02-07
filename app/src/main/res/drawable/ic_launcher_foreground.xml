@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Drone body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,40 L62,48 L54,56 L46,48 Z"/>
+    <!-- Arms -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M54,44 L38,32 M54,44 L70,32 M54,52 L38,64 M54,52 L70,64"/>
+    <!-- Propellers -->
+    <path
+        android:fillColor="#64B5F6"
+        android:pathData="M38,32 m-6,0 a6,3 0 1,1 12,0 a6,3 0 1,1 -12,0"/>
+    <path
+        android:fillColor="#64B5F6"
+        android:pathData="M70,32 m-6,0 a6,3 0 1,1 12,0 a6,3 0 1,1 -12,0"/>
+    <path
+        android:fillColor="#64B5F6"
+        android:pathData="M38,64 m-6,0 a6,3 0 1,1 12,0 a6,3 0 1,1 -12,0"/>
+    <path
+        android:fillColor="#64B5F6"
+        android:pathData="M70,64 m-6,0 a6,3 0 1,1 12,0 a6,3 0 1,1 -12,0"/>
+    <!-- Camera lens -->
+    <path
+        android:fillColor="#64B5F6"
+        android:pathData="M54,48 m-3,0 a3,3 0 1,1 6,0 a3,3 0 1,1 -6,0"/>
+</vector>

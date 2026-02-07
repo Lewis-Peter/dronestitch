@@ -6,8 +6,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dronestitch.R
 import com.dronestitch.stitching.StitchingProgress
 import com.dronestitch.ui.components.LiveMetrics
 import com.dronestitch.ui.components.PerformanceOverlay
@@ -23,10 +25,10 @@ fun StitchingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Stitching") },
+                title = { Text(stringResource(R.string.stitch_title)) },
                 actions = {
                     TextButton(onClick = onCancel) {
-                        Text("Cancel", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.stitch_cancel), color = MaterialTheme.colorScheme.error)
                     }
                 }
             )
@@ -43,16 +45,21 @@ fun StitchingScreen(
             // Stage info
             val (stageText, progressValue) = when (progress) {
                 is StitchingProgress.Loading ->
-                    "Loading images..." to (progress.current.toFloat() / progress.total)
+                    stringResource(R.string.stitch_loading) to (progress.current.toFloat() / progress.total)
                 is StitchingProgress.Extracting ->
-                    "Extracting features (NPU)..." to (progress.current.toFloat() / progress.total)
+                    stringResource(R.string.stitch_extracting) to (progress.current.toFloat() / progress.total)
                 is StitchingProgress.Analyzing ->
-                    "Analyzing scene (NPU)..." to (progress.current.toFloat() / progress.total)
+                    stringResource(R.string.stitch_analyzing) to (progress.current.toFloat() / progress.total)
                 is StitchingProgress.Matching ->
-                    "Matching features..." to (progress.current.toFloat() / progress.total)
+                    stringResource(R.string.stitch_matching) to (progress.current.toFloat() / progress.total)
                 is StitchingProgress.Stitching ->
-                    progress.message to null
-                else -> "Preparing..." to null
+                    stringResource(progress.messageRes) to null
+                is StitchingProgress.Error ->
+                    if (progress.formatArgs.isNotEmpty())
+                        stringResource(progress.messageRes, *progress.formatArgs.toTypedArray()) to null
+                    else
+                        stringResource(progress.messageRes) to null
+                else -> stringResource(R.string.stitch_preparing) to null
             }
 
             Text(
@@ -76,10 +83,10 @@ fun StitchingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 val percentText = when (progress) {
-                    is StitchingProgress.Loading -> "${progress.current}/${progress.total}"
-                    is StitchingProgress.Extracting -> "${progress.current}/${progress.total}"
-                    is StitchingProgress.Analyzing -> "${progress.current}/${progress.total}"
-                    is StitchingProgress.Matching -> "${progress.current}/${progress.total} pairs"
+                    is StitchingProgress.Loading -> stringResource(R.string.stitch_progress_count, progress.current, progress.total)
+                    is StitchingProgress.Extracting -> stringResource(R.string.stitch_progress_count, progress.current, progress.total)
+                    is StitchingProgress.Analyzing -> stringResource(R.string.stitch_progress_count, progress.current, progress.total)
+                    is StitchingProgress.Matching -> stringResource(R.string.stitch_progress_pairs, progress.current, progress.total)
                     else -> ""
                 }
                 Text(
@@ -101,7 +108,7 @@ fun StitchingScreen(
                     ),
                 ) {
                     Text(
-                        text = "Inference: ${progress.inferenceMs}ms / image",
+                        text = stringResource(R.string.stitch_inference_ms, progress.inferenceMs),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,

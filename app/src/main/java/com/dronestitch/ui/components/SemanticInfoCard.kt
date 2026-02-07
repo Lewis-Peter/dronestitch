@@ -7,8 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dronestitch.R
 import com.dronestitch.ml.Detection
 import com.dronestitch.stitching.ViewAngle
 
@@ -33,7 +35,7 @@ fun SemanticInfoCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "Scene Understanding",
+                text = stringResource(R.string.semantic_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -48,7 +50,7 @@ fun SemanticInfoCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Camera Angle",
+                    text = stringResource(R.string.semantic_camera_angle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
@@ -64,14 +66,14 @@ fun SemanticInfoCard(
                 ) {
                     if (skyPercent > 3) {
                         Text(
-                            text = "Sky: ${skyPercent}%",
+                            text = stringResource(R.string.semantic_sky, skyPercent),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF42A5F5),
                         )
                     }
                     if (groundPercent > 3) {
                         Text(
-                            text = "Ground: ${groundPercent}%",
+                            text = stringResource(R.string.semantic_ground, groundPercent),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF8D6E63),
                         )
@@ -83,7 +85,7 @@ fun SemanticInfoCard(
             if (detections.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Objects:",
+                    text = stringResource(R.string.semantic_objects),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
                 )
@@ -117,7 +119,7 @@ fun SemanticInfoCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Match Consistency",
+                        text = stringResource(R.string.semantic_match_consistency),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
@@ -142,10 +144,10 @@ fun SemanticInfoCard(
 @Composable
 private fun ViewAngleBadge(angle: ViewAngle) {
     val (text, color) = when (angle) {
-        ViewAngle.HORIZONTAL -> "Horizontal" to Color(0xFF4CAF50)
-        ViewAngle.UPWARD -> "Looking Up" to Color(0xFF42A5F5)
-        ViewAngle.DOWNWARD -> "Looking Down" to Color(0xFF8D6E63)
-        ViewAngle.UNKNOWN -> "Unknown" to Color(0xFF9E9E9E)
+        ViewAngle.HORIZONTAL -> stringResource(R.string.semantic_angle_horizontal) to Color(0xFF4CAF50)
+        ViewAngle.UPWARD -> stringResource(R.string.semantic_angle_upward) to Color(0xFF42A5F5)
+        ViewAngle.DOWNWARD -> stringResource(R.string.semantic_angle_downward) to Color(0xFF8D6E63)
+        ViewAngle.UNKNOWN -> stringResource(R.string.semantic_angle_unknown) to Color(0xFF9E9E9E)
     }
 
     Surface(

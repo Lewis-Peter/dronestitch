@@ -37,28 +37,29 @@ class OnnxSessionManager(private val context: Context) {
         sessions[modelName]?.let { return it }
 
         val modelPath = extractAsset("models/$modelName")
-        val opts = OrtSession.SessionOptions()
 
         if (useNnapi) {
             try {
-                opts.addNnapi(
-                    java.util.EnumSet.of(NNAPIFlags.CPU_DISABLED)
-                )
+                val opts = OrtSession.SessionOptions()
+                opts.addNnapi()
+                opts.setIntraOpNumThreads(4)
+                val session = env.createSession(modelPath, opts)
                 activeProvider = ExecutionProvider.NNAPI
-                Log.i(TAG, "NNAPI provider added (CPU_DISABLED) for $modelName")
+                sessions[modelName] = session
+                Log.i(TAG, "Session created for $modelName (provider=NNAPI)")
+                return session
             } catch (e: Exception) {
-                Log.w(TAG, "NNAPI not available, falling back to CPU: ${e.message}")
-                activeProvider = ExecutionProvider.CPU
+                Log.w(TAG, "NNAPI session failed for $modelName, falling back to CPU: ${e.message}")
             }
-        } else {
-            activeProvider = ExecutionProvider.CPU
         }
 
+        // CPU fallback
+        val opts = OrtSession.SessionOptions()
         opts.setIntraOpNumThreads(4)
-
         val session = env.createSession(modelPath, opts)
+        activeProvider = ExecutionProvider.CPU
         sessions[modelName] = session
-        Log.i(TAG, "Session created for $modelName (provider=$activeProvider)")
+        Log.i(TAG, "Session created for $modelName (provider=CPU)")
         return session
     }
 
@@ -67,7 +68,7 @@ class OnnxSessionManager(private val context: Context) {
     }
 
     fun getNpuInfo(): NpuInfo {
-        val nnapiAvailable = try {
+        val nnapiAvailable = activeProvider == ExecutionProvider.NNAPI || try {
             val opts = OrtSession.SessionOptions()
             opts.addNnapi()
             opts.close()

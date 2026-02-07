@@ -3,6 +3,8 @@ package com.dronestitch.stitching
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.StringRes
+import com.dronestitch.R
 import com.dronestitch.image.ImageLoader
 import com.dronestitch.ml.*
 import com.dronestitch.performance.PerformanceMonitor
@@ -38,9 +40,9 @@ sealed class StitchingProgress {
         val groundPercent: Int = 0,
     ) : StitchingProgress()
     data class Matching(val current: Int, val total: Int) : StitchingProgress()
-    data class Stitching(val message: String) : StitchingProgress()
+    data class Stitching(@StringRes val messageRes: Int) : StitchingProgress()
     data class Complete(val result: StitchingResult) : StitchingProgress()
-    data class Error(val message: String) : StitchingProgress()
+    data class Error(@StringRes val messageRes: Int, val formatArgs: List<Any> = emptyList()) : StitchingProgress()
 }
 
 data class StitchingResult(
@@ -87,7 +89,7 @@ class StitchingPipeline(
         val n = imageUris.size
 
         if (n < 2) {
-            emit(StitchingProgress.Error("At least 2 images required"))
+            emit(StitchingProgress.Error(R.string.error_min_images))
             return@flow
         }
 
@@ -99,7 +101,7 @@ class StitchingPipeline(
             emit(StitchingProgress.Loading(i + 1, n))
             val bmp = imageLoader.loadForStitching(imageUris[i])
             if (bmp == null) {
-                emit(StitchingProgress.Error("Failed to load image ${i + 1}"))
+                emit(StitchingProgress.Error(R.string.error_load_failed, listOf(i + 1)))
                 return@flow
             }
             bitmaps.add(bmp)
@@ -190,19 +192,19 @@ class StitchingPipeline(
         val matchMs = (System.nanoTime() - matchStart) / 1_000_000
 
         if (matchData.isEmpty()) {
-            emit(StitchingProgress.Error("No sufficient matches found between images"))
+            emit(StitchingProgress.Error(R.string.error_no_matches))
             return@flow
         }
 
         // --- Phase 4: Stitch using homography chain ---
-        emit(StitchingProgress.Stitching("Computing panorama..."))
+        emit(StitchingProgress.Stitching(R.string.stitch_computing_panorama))
         val stitchStart = System.nanoTime()
 
         val panorama = try {
             stitchWithHomographies(bitmaps, matchData, n)
         } catch (e: Exception) {
             Log.e(TAG, "Stitching failed", e)
-            emit(StitchingProgress.Error("Stitching failed: ${e.message}"))
+            emit(StitchingProgress.Error(R.string.error_stitch_failed, listOf(e.message ?: "")))
             return@flow
         }
 

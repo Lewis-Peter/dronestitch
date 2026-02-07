@@ -8,15 +8,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.dronestitch.ui.screens.ComparisonScreen
 import com.dronestitch.ui.screens.HomeScreen
 import com.dronestitch.ui.screens.ResultScreen
 import com.dronestitch.ui.screens.StitchingScreen
-import com.dronestitch.viewmodel.AppScreen
+import com.dronestitch.viewmodel.NavigationEvent
 import com.dronestitch.viewmodel.StitchingViewModel
 
 class MainActivity : ComponentActivity() {
@@ -38,11 +42,19 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+object AppDestinations {
+    const val HOME = "home"
+    const val STITCHING = "stitching"
+    const val RESULT = "result"
+    const val COMPARISON = "comparison"
+}
+
 @Composable
 private fun DroneStitchNavHost(
     vm: StitchingViewModel = viewModel(),
 ) {
-    val screen by vm.screen.collectAsState()
+    val navController = rememberNavController()
+
     val selectedImages by vm.selectedImages.collectAsState()
     val npuInfo by vm.npuInfo.collectAsState()
     val progress by vm.progress.collectAsState()
@@ -51,8 +63,19 @@ private fun DroneStitchNavHost(
     val comparisonResult by vm.comparisonResult.collectAsState()
     val isComparing by vm.isComparing.collectAsState()
 
-    when (screen) {
-        AppScreen.HOME -> {
+    LaunchedEffect(Unit) {
+        vm.navigationEvents.collect { event ->
+            when (event) {
+                is NavigationEvent.NavigateToStitching -> navController.navigate(AppDestinations.STITCHING)
+                is NavigationEvent.NavigateToResult -> navController.navigate(AppDestinations.RESULT)
+                is NavigationEvent.NavigateToComparison -> navController.navigate(AppDestinations.COMPARISON)
+                is NavigationEvent.NavigateToHome -> navController.navigate(AppDestinations.HOME) { popUpTo(AppDestinations.HOME) { inclusive = true } }
+            }
+        }
+    }
+
+    NavHost(navController = navController, startDestination = AppDestinations.HOME) {
+        composable(AppDestinations.HOME) {
             HomeScreen(
                 selectedImages = selectedImages,
                 npuInfo = npuInfo,
@@ -61,34 +84,28 @@ private fun DroneStitchNavHost(
                 onStartStitch = vm::startStitching,
             )
         }
-
-        AppScreen.STITCHING -> {
+        composable(AppDestinations.STITCHING) {
             StitchingScreen(
                 progress = progress,
                 liveMetrics = liveMetrics,
                 onCancel = vm::cancelStitching,
             )
         }
-
-        AppScreen.RESULT -> {
+        composable(AppDestinations.RESULT) {
             val r = result
             if (r != null) {
                 ResultScreen(
                     result = r,
-                    onBack = { vm.navigateTo(AppScreen.HOME) },
+                    onBack = { navController.popBackStack() },
                     onCompare = { vm.runComparison() },
                 )
             }
         }
-
-        AppScreen.COMPARISON -> {
+        composable(AppDestinations.COMPARISON) {
             ComparisonScreen(
                 result = comparisonResult,
                 isLoading = isComparing,
-                onBack = {
-                    if (result != null) vm.navigateTo(AppScreen.RESULT)
-                    else vm.navigateTo(AppScreen.HOME)
-                },
+                onBack = { navController.popBackStack() },
             )
         }
     }

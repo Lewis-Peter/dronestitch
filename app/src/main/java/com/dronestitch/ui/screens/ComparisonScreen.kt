@@ -13,8 +13,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dronestitch.R
 import com.dronestitch.performance.ComparisonResult
 import com.dronestitch.ui.components.MetricsCard
 import com.dronestitch.ui.components.SpeedupCard
@@ -29,10 +31,10 @@ fun ComparisonScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NPU vs CPU Comparison") },
+                title = { Text(stringResource(R.string.compare_title)) },
                 navigationIcon = {
                     TextButton(onClick = onBack) {
-                        Text("Back")
+                        Text(stringResource(R.string.compare_back))
                     }
                 },
             )
@@ -48,7 +50,7 @@ fun ComparisonScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("Running comparison benchmark...")
+                    Text(stringResource(R.string.compare_running))
                 }
             }
             return@Scaffold
@@ -61,7 +63,7 @@ fun ComparisonScreen(
                     .padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("No comparison data available")
+                Text(stringResource(R.string.compare_no_data))
             }
             return@Scaffold
         }
@@ -81,12 +83,12 @@ fun ComparisonScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SpeedupCard(
-                    label = "vs CPU",
+                    label = stringResource(R.string.compare_vs_cpu),
                     speedup = result.speedupVsCpu,
                     modifier = Modifier.weight(1f),
                 )
                 SpeedupCard(
-                    label = "vs DJI (est.)",
+                    label = stringResource(R.string.compare_vs_dji),
                     speedup = result.speedupVsDji,
                     modifier = Modifier.weight(1f),
                 )
@@ -96,7 +98,7 @@ fun ComparisonScreen(
 
             // Side-by-side comparison table
             Text(
-                text = "Total Pipeline Time",
+                text = stringResource(R.string.compare_total_pipeline),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -108,7 +110,7 @@ fun ComparisonScreen(
 
             // Per-stage bar chart
             Text(
-                text = "Per-Stage Breakdown",
+                text = stringResource(R.string.compare_per_stage),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -121,7 +123,7 @@ fun ComparisonScreen(
             // Per-image table
             if (result.perImageResults.isNotEmpty()) {
                 Text(
-                    text = "Per-Image Inference Time",
+                    text = stringResource(R.string.compare_per_image),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -135,11 +137,11 @@ fun ComparisonScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Image ${img.imageIndex + 1}",
+                            text = stringResource(R.string.compare_image_n, img.imageIndex + 1),
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(
-                            text = "NPU: ${img.npuInferenceMs}ms  CPU: ${img.cpuInferenceMs}ms",
+                            text = stringResource(R.string.compare_npu_cpu_ms, img.npuInferenceMs, img.cpuInferenceMs),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -161,14 +163,14 @@ private fun ComparisonTable(result: ComparisonResult) {
         ),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            ComparisonRow("", "NPU", "CPU", "DJI (est.)")
+            ComparisonRow("", stringResource(R.string.compare_header_npu), stringResource(R.string.compare_header_cpu), stringResource(R.string.compare_header_dji))
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            ComparisonRow("Features", "${result.npuFeatureMs}ms", "${result.cpuFeatureMs}ms", "-")
-            ComparisonRow("Matching", "${result.flannMatchMs}ms", "${result.flannMatchMs}ms", "-")
-            ComparisonRow("Total", "${result.npuTotalMs}ms", "${result.cpuTotalMs}ms", "${result.djiEstimateMs}ms")
+            ComparisonRow(stringResource(R.string.compare_row_features), "${result.npuFeatureMs}ms", "${result.cpuFeatureMs}ms", stringResource(R.string.compare_dash))
+            ComparisonRow(stringResource(R.string.compare_row_matching), "${result.flannMatchMs}ms", "${result.flannMatchMs}ms", stringResource(R.string.compare_dash))
+            ComparisonRow(stringResource(R.string.compare_row_total), "${result.npuTotalMs}ms", "${result.cpuTotalMs}ms", "${result.djiEstimateMs}ms")
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            ComparisonRow("Keypoints", "${result.npuKeypoints}", "${result.cpuKeypoints}", "-")
-            ComparisonRow("Provider", result.npuProvider, "CPU", "Cloud")
+            ComparisonRow(stringResource(R.string.compare_row_keypoints), "${result.npuKeypoints}", "${result.cpuKeypoints}", stringResource(R.string.compare_dash))
+            ComparisonRow(stringResource(R.string.compare_row_provider), result.npuProvider, stringResource(R.string.npu_cpu_label), stringResource(R.string.compare_cloud))
         }
     }
 }
@@ -210,8 +212,8 @@ private fun ComparisonRow(label: String, col1: String, col2: String, col3: Strin
 @Composable
 private fun StageBarChart(result: ComparisonResult) {
     val barData = listOf(
-        Triple("Feature Ext.", result.npuFeatureMs, result.cpuFeatureMs),
-        Triple("Matching", result.flannMatchMs, result.flannMatchMs),
+        Triple(stringResource(R.string.compare_feature_ext), result.npuFeatureMs, result.cpuFeatureMs),
+        Triple(stringResource(R.string.compare_row_matching), result.flannMatchMs, result.flannMatchMs),
     )
 
     val maxVal = barData.maxOf { maxOf(it.second, it.third) }.toFloat().coerceAtLeast(1f)
@@ -226,8 +228,8 @@ private fun StageBarChart(result: ComparisonResult) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                LegendItem(color = npuColor, label = "NPU")
-                LegendItem(color = cpuColor, label = "CPU")
+                LegendItem(color = npuColor, label = stringResource(R.string.compare_header_npu))
+                LegendItem(color = cpuColor, label = stringResource(R.string.compare_header_cpu))
             }
             Spacer(modifier = Modifier.height(12.dp))
 

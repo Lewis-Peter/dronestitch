@@ -3,6 +3,7 @@ package com.dronestitch.stitching
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import com.dronestitch.R
 import com.dronestitch.image.ImageLoader
 import com.dronestitch.ml.*
 import com.dronestitch.performance.PerformanceMonitor
@@ -61,7 +62,7 @@ class RotationStitchingPipeline(
         val n = imageUris.size
 
         if (n < 2) {
-            emit(StitchingProgress.Error("At least 2 images required"))
+            emit(StitchingProgress.Error(R.string.error_min_images))
             return@flow
         }
 
@@ -73,7 +74,7 @@ class RotationStitchingPipeline(
             emit(StitchingProgress.Loading(i + 1, n))
             val bmp = imageLoader.loadForStitching(imageUris[i])
             if (bmp == null) {
-                emit(StitchingProgress.Error("Failed to load image ${i + 1}"))
+                emit(StitchingProgress.Error(R.string.error_load_failed, listOf(i + 1)))
                 return@flow
             }
             bitmaps.add(bmp)
@@ -181,12 +182,12 @@ class RotationStitchingPipeline(
         val matchMs = (System.nanoTime() - matchStart) / 1_000_000
 
         if (homographies.isEmpty()) {
-            emit(StitchingProgress.Error("No sufficient matches found between images"))
+            emit(StitchingProgress.Error(R.string.error_no_matches))
             return@flow
         }
 
         // --- Phase 4: Rotation pipeline ---
-        emit(StitchingProgress.Stitching("Calibrating FOV..."))
+        emit(StitchingProgress.Stitching(R.string.stitch_calibrating_fov))
         val stitchStart = System.nanoTime()
 
         val imageWidth = bitmaps[0].width
@@ -205,13 +206,13 @@ class RotationStitchingPipeline(
         val K = RotationEstimator.estimateIntrinsics(imageWidth, imageHeight, calibratedFov)
 
         // Step 6: Decompose homographies to rotations
-        emit(StitchingProgress.Stitching("Estimating rotations..."))
+        emit(StitchingProgress.Stitching(R.string.stitch_estimating_rotations))
         val timer6 = monitor.startTimer("rotation_estimation")
         val relativeRotations = RotationEstimator.computeRelativeRotations(matchInfos, K)
         timer6.stop()
 
         if (relativeRotations.isEmpty()) {
-            emit(StitchingProgress.Error("Failed to estimate rotations"))
+            emit(StitchingProgress.Error(R.string.error_rotation_failed))
             K.release()
             return@flow
         }
@@ -221,13 +222,13 @@ class RotationStitchingPipeline(
         val order = GraphUtils.findStitchingOrder(adjacency)
 
         if (order.size < 2) {
-            emit(StitchingProgress.Error("Insufficient connected images"))
+            emit(StitchingProgress.Error(R.string.error_insufficient_connected))
             K.release()
             return@flow
         }
 
         // Step 8: Global rotation estimation (IRLS robust averaging)
-        emit(StitchingProgress.Stitching("Computing global rotations..."))
+        emit(StitchingProgress.Stitching(R.string.stitch_computing_global_rotations))
         val timer8 = monitor.startTimer("rotation_averaging")
         var globalRotations = RotationAverager.robustRotationAveraging(
             relativeRotations = relativeRotations,
@@ -240,7 +241,7 @@ class RotationStitchingPipeline(
         val timer9 = monitor.startTimer("loop_closure")
         val loopClosures = LoopClosureDetector.detectLoopClosures(adjacency, order)
         if (loopClosures.isNotEmpty()) {
-            emit(StitchingProgress.Stitching("Correcting loop closures..."))
+            emit(StitchingProgress.Stitching(R.string.stitch_correcting_loop))
             globalRotations = LoopClosureDetector.enforceLoopClosure(
                 globalRotations = globalRotations,
                 relativeRotations = relativeRotations,
@@ -251,7 +252,7 @@ class RotationStitchingPipeline(
         timer9.stop()
 
         // Step 10: Bundle adjustment
-        emit(StitchingProgress.Stitching("Bundle adjustment..."))
+        emit(StitchingProgress.Stitching(R.string.stitch_bundle_adjustment))
         val timer10 = monitor.startTimer("bundle_adjustment")
         globalRotations = BundleAdjuster.optimize(
             globalRotations = globalRotations,
@@ -262,7 +263,7 @@ class RotationStitchingPipeline(
         timer10.stop()
 
         // Step 11: Spherical projection
-        emit(StitchingProgress.Stitching("Projecting to equirectangular..."))
+        emit(StitchingProgress.Stitching(R.string.stitch_projecting_equirect))
         val timer11 = monitor.startTimer("spherical_projection")
         val (panoramaMat, maskMat) = SphericalProjector.projectAndMerge(
             bitmaps = bitmaps,

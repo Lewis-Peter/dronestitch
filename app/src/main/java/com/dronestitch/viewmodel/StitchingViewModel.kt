@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.dronestitch.R
 import com.dronestitch.image.ImageLoader
 import com.dronestitch.ml.*
 import com.dronestitch.performance.ComparisonEngine
@@ -13,13 +14,19 @@ import com.dronestitch.stitching.*
 import com.dronestitch.ui.components.LiveMetrics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-enum class AppScreen {
-    HOME, STITCHING, RESULT, COMPARISON,
+sealed class NavigationEvent {
+    object NavigateToStitching : NavigationEvent()
+    data class NavigateToResult(val result: StitchingResult) : NavigationEvent()
+    object NavigateToComparison : NavigationEvent()
+    object NavigateToHome : NavigationEvent()
 }
 
 class StitchingViewModel(application: Application) : AndroidViewModel(application) {
@@ -52,8 +59,8 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
     )
 
     // State
-    private val _screen = MutableStateFlow(AppScreen.HOME)
-    val screen: StateFlow<AppScreen> = _screen.asStateFlow()
+    private val _navigationEvents = MutableSharedFlow<NavigationEvent>()
+    val navigationEvents: SharedFlow<NavigationEvent> = _navigationEvents.asSharedFlow()
 
     private val _selectedImages = MutableStateFlow<List<Uri>>(emptyList())
     val selectedImages: StateFlow<List<Uri>> = _selectedImages.asStateFlow()
@@ -86,6 +93,7 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
                 _npuInfo.value = sessionManager.getNpuInfo()
                 monitor.currentProvider = sessionManager.activeProvider
             } catch (e: Exception) {
+                android.util.Log.e("StitchingViewModel", "NNAPI init failed, falling back to CPU", e)
                 _npuInfo.value = NpuInfo(
                     provider = ExecutionProvider.CPU,
                     nnapiAvailable = false,
@@ -118,7 +126,9 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun startStitching(mode: StitchingMode) {
-        _screen.value = AppScreen.STITCHING
+        viewModelScope.launch {
+            _navigationEvents.emit(NavigationEvent.NavigateToStitching)
+        }
         _progress.value = null
         monitor.reset()
 
@@ -136,13 +146,13 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
                 val memInfo = monitor.getMemoryInfo()
                 val inferMetrics = monitor.getMetrics("superpoint_inference")
                 _liveMetrics.value = LiveMetrics(
-                    stage = when (progress) {
-                        is StitchingProgress.Loading -> "Loading"
-                        is StitchingProgress.Extracting -> "Feature Extraction"
-                        is StitchingProgress.Analyzing -> "Scene Analysis"
-                        is StitchingProgress.Matching -> "Matching"
-                        is StitchingProgress.Stitching -> "Stitching"
-                        else -> ""
+                    stageRes = when (progress) {
+                        is StitchingProgress.Loading -> R.string.perf_stage_loading
+                        is StitchingProgress.Extracting -> R.string.perf_stage_extraction
+                        is StitchingProgress.Analyzing -> R.string.perf_stage_analysis
+                        is StitchingProgress.Matching -> R.string.perf_stage_matching
+                        is StitchingProgress.Stitching -> R.string.perf_stage_stitching
+                        else -> null
                     },
                     inferenceLatencyMs = inferMetrics?.avgMs ?: 0,
                     throughput = inferMetrics?.let { "${it.count} imgs in ${it.totalMs}ms" } ?: "",
@@ -153,7 +163,7 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
                 when (progress) {
                     is StitchingProgress.Complete -> {
                         _result.value = progress.result
-                        _screen.value = AppScreen.RESULT
+                        _navigationEvents.emit(NavigationEvent.NavigateToResult(progress.result))
                     }
                     is StitchingProgress.Error -> {
                         // Stay on stitching screen to show error
@@ -169,11 +179,15 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
         rotationPipeline.cancel()
         semanticPipeline.cancel()
         stitchJob?.cancel()
-        _screen.value = AppScreen.HOME
+        viewModelScope.launch {
+            _navigationEvents.emit(NavigationEvent.NavigateToHome)
+        }
     }
 
     fun runComparison() {
-        _screen.value = AppScreen.COMPARISON
+        viewModelScope.launch {
+            _navigationEvents.emit(NavigationEvent.NavigateToComparison)
+        }
         _isComparing.value = true
         _comparisonResult.value = null
 
@@ -182,10 +196,6 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
             _comparisonResult.value = result
             _isComparing.value = false
         }
-    }
-
-    fun navigateTo(screen: AppScreen) {
-        _screen.value = screen
     }
 
     override fun onCleared() {

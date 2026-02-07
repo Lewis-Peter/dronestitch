@@ -6,8 +6,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dronestitch.R
 
 @Composable
 fun MetricsCard(
@@ -79,13 +81,13 @@ fun SpeedupCard(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "%.1fx".format(speedup),
+                text = stringResource(R.string.compare_speedup, speedup),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = color,
             )
             Text(
-                text = "faster",
+                text = stringResource(R.string.compare_faster),
                 style = MaterialTheme.typography.labelSmall,
                 color = color,
             )

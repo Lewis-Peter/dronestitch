@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">DroneStitch</string>
+
+    <!-- NPU Status -->
+    <string name="npu_loading">…</string>
+    <string name="npu_label">NPU</string>
+    <string name="npu_cpu_label">CPU</string>
+
+    <!-- HomeScreen -->
+    <string name="home_images_selected">%d images selected</string>
+    <string name="home_empty_hint">Import drone images to get started</string>
+    <string name="home_import">Import Images</string>
+    <string name="home_mode_fast">Fast (FLANN)</string>
+    <string name="home_mode_quality">Quality (LightGlue)</string>
+    <string name="home_mode_spherical">Spherical (360°)</string>
+    <string name="home_mode_semantic">Semantic (AI)</string>
+    <string name="home_start">Start Stitching</string>
+    <string name="home_select_hint">Select at least 2 images</string>
+    <string name="home_nnapi_available">NNAPI: Available</string>
+    <string name="home_nnapi_unavailable">NNAPI: Not available</string>
+    <string name="home_provider">Provider</string>
+
+    <!-- StitchingScreen -->
+    <string name="stitch_title">Stitching</string>
+    <string name="stitch_cancel">Cancel</string>
+    <string name="stitch_loading">Loading images…</string>
+    <string name="stitch_extracting">Extracting features (NPU)…</string>
+    <string name="stitch_analyzing">Analyzing scene (NPU)…</string>
+    <string name="stitch_matching">Matching features…</string>
+    <string name="stitch_preparing">Preparing…</string>
+    <string name="stitch_progress_count">%1$d/%2$d</string>
+    <string name="stitch_progress_pairs">%1$d/%2$d pairs</string>
+    <string name="stitch_inference_ms">Inference: %dms / image</string>
+
+    <!-- Pipeline progress messages -->
+    <string name="stitch_computing_panorama">Computing panorama…</string>
+    <string name="stitch_calibrating_fov">Calibrating FOV…</string>
+    <string name="stitch_estimating_rotations">Estimating rotations…</string>
+    <string name="stitch_computing_global_rotations">Computing global rotations…</string>
+    <string name="stitch_correcting_loop">Correcting loop closures…</string>
+    <string name="stitch_bundle_adjustment">Bundle adjustment…</string>
+    <string name="stitch_projecting_equirect">Projecting to equirectangular…</string>
+
+    <!-- Error messages -->
+    <string name="error_min_images">At least 2 images required</string>
+    <string name="error_load_failed">Failed to load image %d</string>
+    <string name="error_no_matches">No sufficient matches found between images</string>
+    <string name="error_stitch_failed">Stitching failed: %s</string>
+    <string name="error_rotation_failed">Failed to estimate rotations</string>
+    <string name="error_insufficient_connected">Insufficient connected images</string>
+
+    <!-- ResultScreen -->
+    <string name="result_title">Result</string>
+    <string name="result_back">Back</string>
+    <string name="result_performance_summary">Performance Summary</string>
+    <string name="result_total_time">Total Time</string>
+    <string name="result_images_count">%d images</string>
+    <string name="result_features">Features</string>
+    <string name="result_ms">%dms</string>
+    <string name="result_kpts">%d kpts</string>
+    <string name="result_matching">Matching</string>
+    <string name="result_matches">%d matches</string>
+    <string name="result_provider">Provider</string>
+    <string name="result_edge_tpu">Edge TPU</string>
+    <string name="result_stitching">Stitching</string>
+    <string name="result_warp_blend">Warp + Blend</string>
+    <string name="result_export_jpeg">Export JPEG</string>
+    <string name="result_compare">Compare NPU vs CPU</string>
+    <string name="result_panorama_desc">Panorama result</string>
+    <string name="result_saved">Saved to Pictures/DroneStitch/%s</string>
+    <string name="result_export_failed">Export failed: %s</string>
+
+    <!-- ComparisonScreen -->
+    <string name="compare_title">NPU vs CPU Comparison</string>
+    <string name="compare_back">Back</string>
+    <string name="compare_running">Running comparison benchmark…</string>
+    <string name="compare_no_data">No comparison data available</string>
+    <string name="compare_vs_cpu">vs CPU</string>
+    <string name="compare_vs_dji">vs DJI (est.)</string>
+    <string name="compare_total_pipeline">Total Pipeline Time</string>
+    <string name="compare_per_stage">Per-Stage Breakdown</string>
+    <string name="compare_per_image">Per-Image Inference Time</string>
+    <string name="compare_image_n">Image %d</string>
+    <string name="compare_npu_cpu_ms">NPU: %1$dms  CPU: %2$dms</string>
+    <string name="compare_header_npu">NPU</string>
+    <string name="compare_header_cpu">CPU</string>
+    <string name="compare_header_dji">DJI (est.)</string>
+    <string name="compare_row_features">Features</string>
+    <string name="compare_row_matching">Matching</string>
+    <string name="compare_row_total">Total</string>
+    <string name="compare_row_keypoints">Keypoints</string>
+    <string name="compare_row_provider">Provider</string>
+    <string name="compare_cloud">Cloud</string>
+    <string name="compare_dash">-</string>
+    <string name="compare_feature_ext">Feature Ext.</string>
+    <string name="compare_speedup">%.1fx</string>
+    <string name="compare_faster">faster</string>
+
+    <!-- SemanticInfoCard -->
+    <string name="semantic_title">Scene Understanding</string>
+    <string name="semantic_camera_angle">Camera Angle</string>
+    <string name="semantic_sky">Sky: %d%%</string>
+    <string name="semantic_ground">Ground: %d%%</string>
+    <string name="semantic_objects">Objects:</string>
+    <string name="semantic_match_consistency">Match Consistency</string>
+    <string name="semantic_angle_horizontal">Horizontal</string>
+    <string name="semantic_angle_upward">Looking Up</string>
+    <string name="semantic_angle_downward">Looking Down</string>
+    <string name="semantic_angle_unknown">Unknown</string>
+
+    <!-- PerformanceOverlay -->
+    <string name="perf_provider">Provider: %s</string>
+    <string name="perf_latency">Latency: %dms</string>
+    <string name="perf_rate">Rate: %s</string>
+    <string name="perf_memory">Memory: %.0f MB</string>
+
+    <!-- PerformanceOverlay stage names -->
+    <string name="perf_stage_loading">Loading</string>
+    <string name="perf_stage_extraction">Feature Extraction</string>
+    <string name="perf_stage_analysis">Scene Analysis</string>
+    <string name="perf_stage_matching">Matching</string>
+    <string name="perf_stage_stitching">Stitching</string>
+</resources>

@@ -18,8 +18,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dronestitch.R
 import com.dronestitch.ml.ExecutionProvider
 import com.dronestitch.stitching.StitchingResult
 import com.dronestitch.ui.components.MetricsCard
@@ -38,10 +40,10 @@ fun ResultScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Result") },
+                title = { Text(stringResource(R.string.result_title)) },
                 navigationIcon = {
                     TextButton(onClick = onBack) {
-                        Text("Back")
+                        Text(stringResource(R.string.result_back))
                     }
                 },
             )
@@ -65,7 +67,7 @@ fun ResultScreen(
 
             // Performance summary
             Text(
-                text = "Performance Summary",
+                text = stringResource(R.string.result_performance_summary),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -76,21 +78,21 @@ fun ResultScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MetricsCard(
-                    title = "Total Time",
+                    title = stringResource(R.string.result_total_time),
                     value = formatDuration(result.totalTimeMs),
-                    subtitle = "${result.numImages} images",
+                    subtitle = stringResource(R.string.result_images_count, result.numImages),
                     modifier = Modifier.weight(1f),
                 )
                 MetricsCard(
-                    title = "Features",
-                    value = "${result.featureExtractionMs}ms",
-                    subtitle = "${result.totalKeypoints} kpts",
+                    title = stringResource(R.string.result_features),
+                    value = stringResource(R.string.result_ms, result.featureExtractionMs),
+                    subtitle = stringResource(R.string.result_kpts, result.totalKeypoints),
                     modifier = Modifier.weight(1f),
                 )
                 MetricsCard(
-                    title = "Matching",
-                    value = "${result.matchingMs}ms",
-                    subtitle = "${result.totalMatches} matches",
+                    title = stringResource(R.string.result_matching),
+                    value = stringResource(R.string.result_ms, result.matchingMs),
+                    subtitle = stringResource(R.string.result_matches, result.totalMatches),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -102,15 +104,15 @@ fun ResultScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MetricsCard(
-                    title = "Provider",
+                    title = stringResource(R.string.result_provider),
                     value = result.provider.name,
-                    subtitle = if (result.provider == ExecutionProvider.NNAPI) "Edge TPU" else "CPU",
+                    subtitle = if (result.provider == ExecutionProvider.NNAPI) stringResource(R.string.result_edge_tpu) else stringResource(R.string.npu_cpu_label),
                     modifier = Modifier.weight(1f),
                 )
                 MetricsCard(
-                    title = "Stitching",
-                    value = "${result.stitchingMs}ms",
-                    subtitle = "Warp + Blend",
+                    title = stringResource(R.string.result_stitching),
+                    value = stringResource(R.string.result_ms, result.stitchingMs),
+                    subtitle = stringResource(R.string.result_warp_blend),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -127,7 +129,7 @@ fun ResultScreen(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Export JPEG")
+                    Text(stringResource(R.string.result_export_jpeg))
                 }
 
                 Button(
@@ -135,7 +137,7 @@ fun ResultScreen(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Compare NPU vs CPU")
+                    Text(stringResource(R.string.result_compare))
                 }
             }
 
@@ -172,7 +174,7 @@ private fun PanoramaPreview(
         ) {
             androidx.compose.foundation.Image(
                 bitmap = bitmap.asImageBitmap(),
-                contentDescription = "Panorama result",
+                contentDescription = stringResource(R.string.result_panorama_desc),
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(
@@ -212,8 +214,8 @@ private fun exportPanorama(context: Context, bitmap: Bitmap) {
             }
         }
 
-        Toast.makeText(context, "Saved to Pictures/DroneStitch/$filename", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.result_saved, filename), Toast.LENGTH_SHORT).show()
     } catch (e: Exception) {
-        Toast.makeText(context, "Export failed: ${e.message}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.result_export_failed, e.message ?: ""), Toast.LENGTH_SHORT).show()
     }
 }

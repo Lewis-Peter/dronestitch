@@ -10,8 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dronestitch.R
 import com.dronestitch.ml.ExecutionProvider
 import com.dronestitch.ml.NpuInfo
 import com.dronestitch.stitching.StitchingMode
@@ -39,7 +41,7 @@ fun HomeScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("DroneStitch", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(8.dp))
                         NpuStatusBadge(npuInfo)
                     }
@@ -62,7 +64,7 @@ fun HomeScreen(
             // Image grid
             if (selectedImages.isNotEmpty()) {
                 Text(
-                    text = "${selectedImages.size} images selected",
+                    text = stringResource(R.string.home_images_selected, selectedImages.size),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -81,7 +83,7 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Import drone images to get started",
+                        text = stringResource(R.string.home_empty_hint),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -96,7 +98,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Import Images")
+                Text(stringResource(R.string.home_import))
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -113,13 +115,13 @@ fun HomeScreen(
                     FilterChip(
                         selected = selectedMode == StitchingMode.FAST,
                         onClick = { selectedMode = StitchingMode.FAST },
-                        label = { Text("Fast (FLANN)") },
+                        label = { Text(stringResource(R.string.home_mode_fast)) },
                         modifier = Modifier.weight(1f),
                     )
                     FilterChip(
                         selected = selectedMode == StitchingMode.QUALITY,
                         onClick = { selectedMode = StitchingMode.QUALITY },
-                        label = { Text("Quality (LightGlue)") },
+                        label = { Text(stringResource(R.string.home_mode_quality)) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -130,13 +132,13 @@ fun HomeScreen(
                     FilterChip(
                         selected = selectedMode == StitchingMode.SPHERICAL,
                         onClick = { selectedMode = StitchingMode.SPHERICAL },
-                        label = { Text("Spherical (360\u00B0)") },
+                        label = { Text(stringResource(R.string.home_mode_spherical)) },
                         modifier = Modifier.weight(1f),
                     )
                     FilterChip(
                         selected = selectedMode == StitchingMode.SEMANTIC,
                         onClick = { selectedMode = StitchingMode.SEMANTIC },
-                        label = { Text("Semantic (AI)") },
+                        label = { Text(stringResource(R.string.home_mode_semantic)) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -154,7 +156,7 @@ fun HomeScreen(
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Text(
-                    text = if (selectedImages.size >= 2) "Start Stitching" else "Select at least 2 images",
+                    text = stringResource(if (selectedImages.size >= 2) R.string.home_start else R.string.home_select_hint),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -167,9 +169,9 @@ fun HomeScreen(
 @Composable
 private fun NpuStatusBadge(npuInfo: NpuInfo?) {
     val (color, text) = when {
-        npuInfo == null -> Color.Gray to "..."
-        npuInfo.provider == ExecutionProvider.NNAPI -> Color(0xFF4CAF50) to "NPU"
-        else -> Color(0xFFFF9800) to "CPU"
+        npuInfo == null -> Color.Gray to stringResource(R.string.npu_loading)
+        npuInfo.provider == ExecutionProvider.NNAPI -> Color(0xFF4CAF50) to stringResource(R.string.npu_label)
+        else -> Color(0xFFFF9800) to stringResource(R.string.npu_cpu_label)
     }
 
     Surface(
@@ -208,14 +210,14 @@ private fun DeviceInfoCard(info: NpuInfo) {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "NNAPI: ${if (info.nnapiAvailable) "Available" else "Not available"}",
+                    text = stringResource(if (info.nnapiAvailable) R.string.home_nnapi_available else R.string.home_nnapi_unavailable),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = "Provider",
+                    text = stringResource(R.string.home_provider),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

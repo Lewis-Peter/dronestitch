@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">DroneStitch</string>
+
+    <!-- NPU Status -->
+    <string name="npu_loading">…</string>
+    <string name="npu_label">NPU</string>
+    <string name="npu_cpu_label">CPU</string>
+
+    <!-- HomeScreen -->
+    <string name="home_images_selected">已选择 %d 张图片</string>
+    <string name="home_empty_hint">导入无人机图片以开始</string>
+    <string name="home_import">导入图片</string>
+    <string name="home_mode_fast">快速 (FLANN)</string>
+    <string name="home_mode_quality">高质量 (LightGlue)</string>
+    <string name="home_mode_spherical">球面 (360°)</string>
+    <string name="home_mode_semantic">语义 (AI)</string>
+    <string name="home_start">开始拼接</string>
+    <string name="home_select_hint">请至少选择 2 张图片</string>
+    <string name="home_nnapi_available">NNAPI: 可用</string>
+    <string name="home_nnapi_unavailable">NNAPI: 不可用</string>
+    <string name="home_provider">提供者</string>
+
+    <!-- StitchingScreen -->
+    <string name="stitch_title">拼接中</string>
+    <string name="stitch_cancel">取消</string>
+    <string name="stitch_loading">加载图片中…</string>
+    <string name="stitch_extracting">提取特征 (NPU)…</string>
+    <string name="stitch_analyzing">分析场景 (NPU)…</string>
+    <string name="stitch_matching">匹配特征中…</string>
+    <string name="stitch_preparing">准备中…</string>
+    <string name="stitch_progress_count">%1$d/%2$d</string>
+    <string name="stitch_progress_pairs">%1$d/%2$d 对</string>
+    <string name="stitch_inference_ms">推理: %dms / 图</string>
+
+    <!-- Pipeline progress messages -->
+    <string name="stitch_computing_panorama">计算全景图中…</string>
+    <string name="stitch_calibrating_fov">校准视场角中…</string>
+    <string name="stitch_estimating_rotations">估算旋转矩阵中…</string>
+    <string name="stitch_computing_global_rotations">计算全局旋转中…</string>
+    <string name="stitch_correcting_loop">修正闭环中…</string>
+    <string name="stitch_bundle_adjustment">光束法平差中…</string>
+    <string name="stitch_projecting_equirect">投影至等距矩形中…</string>
+
+    <!-- Error messages -->
+    <string name="error_min_images">至少需要 2 张图片</string>
+    <string name="error_load_failed">加载第 %d 张图片失败</string>
+    <string name="error_no_matches">图片间未找到足够的匹配点</string>
+    <string name="error_stitch_failed">拼接失败: %s</string>
+    <string name="error_rotation_failed">旋转估算失败</string>
+    <string name="error_insufficient_connected">连接的图片数量不足</string>
+
+    <!-- ResultScreen -->
+    <string name="result_title">结果</string>
+    <string name="result_back">返回</string>
+    <string name="result_performance_summary">性能摘要</string>
+    <string name="result_total_time">总时间</string>
+    <string name="result_images_count">%d 张图片</string>
+    <string name="result_features">特征提取</string>
+    <string name="result_ms">%dms</string>
+    <string name="result_kpts">%d 关键点</string>
+    <string name="result_matching">匹配</string>
+    <string name="result_matches">%d 匹配</string>
+    <string name="result_provider">提供者</string>
+    <string name="result_edge_tpu">Edge TPU</string>
+    <string name="result_stitching">拼接</string>
+    <string name="result_warp_blend">变换 + 融合</string>
+    <string name="result_export_jpeg">导出 JPEG</string>
+    <string name="result_compare">对比 NPU 与 CPU</string>
+    <string name="result_panorama_desc">全景图结果</string>
+    <string name="result_saved">已保存至 Pictures/DroneStitch/%s</string>
+    <string name="result_export_failed">导出失败: %s</string>
+
+    <!-- ComparisonScreen -->
+    <string name="compare_title">NPU vs CPU 对比</string>
+    <string name="compare_back">返回</string>
+    <string name="compare_running">正在运行对比基准测试…</string>
+    <string name="compare_no_data">暂无对比数据</string>
+    <string name="compare_vs_cpu">对比 CPU</string>
+    <string name="compare_vs_dji">对比 DJI (估计)</string>
+    <string name="compare_total_pipeline">总流水线时间</string>
+    <string name="compare_per_stage">各阶段详情</string>
+    <string name="compare_per_image">每张图片推理时间</string>
+    <string name="compare_image_n">图片 %d</string>
+    <string name="compare_npu_cpu_ms">NPU: %1$dms  CPU: %2$dms</string>
+    <string name="compare_header_npu">NPU</string>
+    <string name="compare_header_cpu">CPU</string>
+    <string name="compare_header_dji">DJI (估计)</string>
+    <string name="compare_row_features">特征提取</string>
+    <string name="compare_row_matching">匹配</string>
+    <string name="compare_row_total">总计</string>
+    <string name="compare_row_keypoints">关键点</string>
+    <string name="compare_row_provider">提供者</string>
+    <string name="compare_cloud">云端</string>
+    <string name="compare_dash">-</string>
+    <string name="compare_feature_ext">特征提取</string>
+    <string name="compare_speedup">%.1fx</string>
+    <string name="compare_faster">更快</string>
+
+    <!-- SemanticInfoCard -->
+    <string name="semantic_title">场景理解</string>
+    <string name="semantic_camera_angle">拍摄角度</string>
+    <string name="semantic_sky">天空: %d%%</string>
+    <string name="semantic_ground">地面: %d%%</string>
+    <string name="semantic_objects">检测对象:</string>
+    <string name="semantic_match_consistency">匹配一致性</string>
+    <string name="semantic_angle_horizontal">水平</string>
+    <string name="semantic_angle_upward">仰视</string>
+    <string name="semantic_angle_downward">俯视</string>
+    <string name="semantic_angle_unknown">未知</string>
+
+    <!-- PerformanceOverlay -->
+    <string name="perf_provider">提供者: %s</string>
+    <string name="perf_latency">延迟: %dms</string>
+    <string name="perf_rate">速率: %s</string>
+    <string name="perf_memory">内存: %.0f MB</string>
+
+    <!-- PerformanceOverlay stage names -->
+    <string name="perf_stage_loading">加载中</string>
+    <string name="perf_stage_extraction">特征提取</string>
+    <string name="perf_stage_analysis">场景分析</string>
+    <string name="perf_stage_matching">匹配中</string>
+    <string name="perf_stage_stitching">拼接中</string>
+</resources>

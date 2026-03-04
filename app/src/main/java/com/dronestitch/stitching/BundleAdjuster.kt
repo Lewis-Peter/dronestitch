@@ -98,53 +98,62 @@ object BundleAdjuster {
             System.arraycopy(q, 0, x, offset, 4)
         }
 
-        // Levenberg-Marquardt
-        var lambda = 1e-3
+        // Levenberg-Marquardt with inner retry loop
+        // Cost uses radians² for better numerical conditioning
+        var lambda = 1e-2
         var prevCost = computeAngularCost(x, refIdx, idxList, paramToIdx, constraints)
 
-        Log.i(TAG, "BA: ${idxList.size} images, ${constraints.size} constraints, initial cost=${"%.1f".format(prevCost)}")
+        Log.i(TAG, "BA: ${idxList.size} images, ${constraints.size} constraints, initial cost=${"%.4f".format(prevCost)}")
 
         for (iter in 0 until maxIterations) {
             val gradient = computeGradient(x, refIdx, idxList, paramToIdx, constraints)
+            val gradNorm = sqrt(gradient.sumOf { it * it })
+            if (gradNorm < 1e-9) break
 
-            val step = DoubleArray(x.size) { -gradient[it] / (lambda + 1e-8) }
+            // Inner LM retry: try increasingly damped steps until cost decreases
+            var innerLambda = lambda
+            var accepted = false
+            repeat(8) retry@{
+                if (accepted) return@retry
+                val step = DoubleArray(x.size) { -gradient[it] / (innerLambda + 1e-8) }
 
-            // Limit step size
-            val stepNorm = sqrt(step.sumOf { it * it })
-            if (stepNorm > 0.01) {
-                val scale = 0.01 / stepNorm
-                for (k in step.indices) step[k] *= scale
-            }
+                // Cap step norm to 0.1 (10× larger than before, radians scale)
+                val stepNorm = sqrt(step.sumOf { it * it })
+                if (stepNorm > 0.1) {
+                    val scale = 0.1 / stepNorm
+                    for (k in step.indices) step[k] *= scale
+                }
 
-            val xNew = DoubleArray(x.size) { x[it] + step[it] }
+                val xNew = DoubleArray(x.size) { x[it] + step[it] }
 
-            // Re-normalize quaternions
-            for (idx in idxList) {
-                if (idx == refIdx) continue
-                val offset = paramToIdx[idx]!!
-                val norm = sqrt(
-                    xNew[offset] * xNew[offset] + xNew[offset + 1] * xNew[offset + 1] +
-                            xNew[offset + 2] * xNew[offset + 2] + xNew[offset + 3] * xNew[offset + 3]
-                )
-                if (norm > 1e-10) {
-                    for (k in 0..3) xNew[offset + k] /= norm
+                // Re-normalize quaternions
+                for (idx in idxList) {
+                    if (idx == refIdx) continue
+                    val offset = paramToIdx[idx]!!
+                    val norm = sqrt(
+                        xNew[offset] * xNew[offset] + xNew[offset + 1] * xNew[offset + 1] +
+                                xNew[offset + 2] * xNew[offset + 2] + xNew[offset + 3] * xNew[offset + 3]
+                    )
+                    if (norm > 1e-10) {
+                        for (k in 0..3) xNew[offset + k] /= norm
+                    }
+                }
+
+                val newCost = computeAngularCost(xNew, refIdx, idxList, paramToIdx, constraints)
+                if (newCost < prevCost) {
+                    System.arraycopy(xNew, 0, x, 0, x.size)
+                    prevCost = newCost
+                    lambda = innerLambda * 0.5
+                    accepted = true
+                } else {
+                    innerLambda *= 4.0
                 }
             }
 
-            val newCost = computeAngularCost(xNew, refIdx, idxList, paramToIdx, constraints)
-
-            if (newCost < prevCost) {
-                System.arraycopy(xNew, 0, x, 0, x.size)
-                prevCost = newCost
-                lambda *= 0.5
-            } else {
-                lambda *= 2.0
-            }
-
-            if (sqrt(gradient.sumOf { it * it }) < 1e-6) break
+            if (!accepted) break  // Can't improve — local minimum or too small gradient
         }
 
-        Log.i(TAG, "BA complete: final cost=${"%.1f".format(prevCost)}")
+        Log.i(TAG, "BA complete: final cost=${"%.4f".format(prevCost)}")
 
         // Rebuild rotation matrices
         val result = mutableMapOf<Int, Mat>()
@@ -197,7 +206,7 @@ object BundleAdjuster {
                 val wjZ = rj[6] * rayJ[0] + rj[7] * rayJ[1] + rj[8] * rayJ[2]
 
                 val dot = (wiX * wjX + wiY * wjY + wiZ * wjZ).coerceIn(-1.0, 1.0)
-                val angle = Math.toDegrees(acos(dot))
+                val angle = acos(dot)  // radians
                 totalError += angle * angle * c.confidence
             }
         }

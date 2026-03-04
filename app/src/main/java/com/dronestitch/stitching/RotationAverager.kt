@@ -22,6 +22,10 @@ object RotationAverager {
      * Given relative rotations R_rel where R_rel = R_j^T * R_i:
      *   R_j = R_i * R_rel^T
      *
+     * Builds the BFS graph directly from relativeRotations keys (not adjacency)
+     * to avoid missing connections where RANSAC passed but rotation decomposition
+     * uses different filtering. Finds all connected components and uses the largest.
+     *
      * @param relativeRotations Map of (i, j) -> relative rotation R_ij
      * @param order Stitching order (first element is reference)
      * @param adjacency Adjacency list: node -> [(neighbor, inlierCount)]
@@ -34,7 +38,54 @@ object RotationAverager {
     ): Map<Int, Mat> {
         if (order.size < 2) return emptyMap()
 
-        val refIdx = order[0]
+        // Build adjacency directly from relativeRotations keys
+        val rotAdj = mutableMapOf<Int, MutableSet<Int>>()
+        for ((pair, _) in relativeRotations) {
+            val (i, j) = pair
+            rotAdj.getOrPut(i) { mutableSetOf() }.add(j)
+            rotAdj.getOrPut(j) { mutableSetOf() }.add(i)
+        }
+
+        Log.d(TAG, "Rotation graph: ${rotAdj.size} nodes, ${relativeRotations.size / 2} unique edges")
+
+        // Find all connected components via BFS on the rotation graph
+        val allNodes = rotAdj.keys.toMutableSet()
+        val components = mutableListOf<Set<Int>>()
+
+        while (allNodes.isNotEmpty()) {
+            val start = allNodes.first()
+            val component = mutableSetOf<Int>()
+            val q = ArrayDeque<Int>()
+            q.add(start)
+            component.add(start)
+
+            while (q.isNotEmpty()) {
+                val cur = q.poll()
+                for (neighbor in rotAdj[cur] ?: emptySet()) {
+                    if (neighbor !in component) {
+                        component.add(neighbor)
+                        q.add(neighbor)
+                    }
+                }
+            }
+
+            components.add(component)
+            allNodes.removeAll(component)
+        }
+
+        Log.i(TAG, "Found ${components.size} connected component(s): ${components.map { it.size }}")
+
+        // Use the largest component
+        val bestComponent = components.maxByOrNull { it.size } ?: return emptyMap()
+
+        // Choose reference: use the most-connected node in the rotation graph.
+        // This is stable regardless of leaf nodes added later (avoids graph center shifting
+        // to sky-facing transition images when nadir leaf nodes extend the graph arms).
+        val refIdx = bestComponent.maxByOrNull { node ->
+            rotAdj[node]?.count { it in bestComponent } ?: 0
+        } ?: bestComponent.first()
+
+        // BFS from refIdx within the component
         val globalRotations = mutableMapOf<Int, Mat>()
         globalRotations[refIdx] = Mat.eye(3, 3, CvType.CV_64F)
 
@@ -45,8 +96,9 @@ object RotationAverager {
         while (queue.isNotEmpty()) {
             val current = queue.poll()
 
-            for ((neighbor, _) in adjacency[current] ?: emptyList()) {
+            for (neighbor in rotAdj[current] ?: emptySet()) {
                 if (neighbor in visited) continue
+                if (neighbor !in bestComponent) continue
 
                 val key = current to neighbor
                 val keyRev = neighbor to current
@@ -76,7 +128,7 @@ object RotationAverager {
             }
         }
 
-        Log.i(TAG, "BFS rotation averaging: ${globalRotations.size} global rotations from ${relativeRotations.size / 2} pairs")
+        Log.i(TAG, "BFS rotation averaging: ${globalRotations.size} global rotations from ${relativeRotations.size / 2} pairs (ref=$refIdx)")
         return globalRotations
     }
 
@@ -97,6 +149,14 @@ object RotationAverager {
         // Start with simple BFS estimate
         var globalRotations = computeGlobalRotations(relativeRotations, order, adjacency)
         if (globalRotations.size < 3) return globalRotations
+
+        // Compute the same reference node used by computeGlobalRotations (most-connected)
+        val rotAdjDegree = mutableMapOf<Int, Int>()
+        for ((pair, _) in relativeRotations) {
+            rotAdjDegree[pair.first] = (rotAdjDegree[pair.first] ?: 0) + 1
+            rotAdjDegree[pair.second] = (rotAdjDegree[pair.second] ?: 0) + 1
+        }
+        val consistentRefIdx = globalRotations.keys.maxByOrNull { rotAdjDegree[it] ?: 0 } ?: order[0]
 
         for (iteration in 0 until maxIterations) {
             // Compute errors for each relative rotation
@@ -154,7 +214,7 @@ object RotationAverager {
             }
 
             // Rebuild global rotations using weighted quaternion averaging
-            val refIdx = order[0]
+            val refIdx = consistentRefIdx
             val newRotations = mutableMapOf<Int, Mat>()
             newRotations[refIdx] = Mat.eye(3, 3, CvType.CV_64F)
 

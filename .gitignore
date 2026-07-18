@@ -31,3 +31,6 @@ venv/
 
 # Logs
 *.log
+
+# Bug reports
+bugreport-*.zip

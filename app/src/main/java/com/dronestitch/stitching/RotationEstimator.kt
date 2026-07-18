@@ -86,6 +86,42 @@ object RotationEstimator {
     }
 
     /**
+     * Check how well a homography fits the pure-rotation model.
+     * Returns a score in [0, 1]: 1.0 = perfect rotation, lower = translation/parallax present.
+     *
+     * Method: decompose H → R via K^(-1)*H*K, then check SVD singular value ratio.
+     * For a pure rotation matrix, all singular values ≈ 1.0 (ratio ≈ 1.0).
+     */
+    fun rotationModelFitScore(H: Mat, K: Mat): Double {
+        return try {
+            val Kinv = Mat()
+            Core.invert(K, Kinv)
+            val temp = Mat()
+            Core.gemm(Kinv, H, 1.0, Mat(), 0.0, temp)
+            val R = Mat()
+            Core.gemm(temp, K, 1.0, Mat(), 0.0, R)
+
+            val w = Mat()
+            val u = Mat()
+            val vt = Mat()
+            Core.SVDecomp(R, w, u, vt)
+
+            val svData = DoubleArray(3)
+            w.get(0, 0, svData)
+
+            Kinv.release(); temp.release(); R.release()
+            w.release(); u.release(); vt.release()
+
+            val minSv = svData.minOrNull() ?: return 0.0
+            val maxSv = svData.maxOrNull() ?: return 0.0
+            if (maxSv < 1e-6) return 0.0
+            minSv / maxSv
+        } catch (e: Exception) {
+            0.0
+        }
+    }
+
+    /**
      * Compute relative rotations from all matched image pairs.
      * Returns map of (i, j) -> R_ij where R_ij = R_j^T * R_i
      */

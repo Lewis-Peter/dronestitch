@@ -52,6 +52,7 @@ class SemanticStitchingPipeline(
 
     fun stitch(
         imageUris: List<Uri>,
+        ablation: AblationConfig = AblationConfig(),
         outputWidth: Int = 8000,
         outputHeight: Int = 4000,
     ): Flow<StitchingProgress> = flow {
@@ -101,26 +102,32 @@ class SemanticStitchingPipeline(
 
         // --- Phase 3: Semantic analysis (Detection on NPU + sky/ground heuristic) ---
         val allSemantics = mutableListOf<ImageSemantics>()
-        for (i in bitmaps.indices) {
-            if (cancelled) return@flow
-            val timer = monitor.startTimer("semantic_analysis")
-            val semantics = semanticAnalyzer.analyze(bitmaps[i])
-            timer.stop()
+        if (ablation.useSemanticAnalysis) {
+            for (i in bitmaps.indices) {
+                if (cancelled) return@flow
+                val timer = monitor.startTimer("semantic_analysis")
+                val semantics = semanticAnalyzer.analyze(bitmaps[i])
+                timer.stop()
 
-            allSemantics.add(semantics)
-            emit(StitchingProgress.Analyzing(
-                current = i + 1,
-                total = n,
-                viewAngle = semantics.viewAngle,
-                detections = semantics.detections,
-                skyPercent = (semantics.skyFraction * 100).toInt(),
-                groundPercent = (semantics.groundFraction * 100).toInt(),
-            ))
-            Log.d(TAG, "Image ${i + 1}: ${semantics.sceneDescription}")
+                allSemantics.add(semantics)
+                emit(StitchingProgress.Analyzing(
+                    current = i + 1,
+                    total = n,
+                    viewAngle = semantics.viewAngle,
+                    detections = semantics.detections,
+                    skyPercent = (semantics.skyFraction * 100).toInt(),
+                    groundPercent = (semantics.groundFraction * 100).toInt(),
+                ))
+                Log.d(TAG, "Image ${i + 1}: ${semantics.sceneDescription}")
+            }
         }
 
-        // --- Phase 4: Semantic-constrained pairwise matching (flight-path optimized) ---
-        val matchSchedule = FlightPathAnalyzer.buildMatchSchedule(exifList)
+        // --- Phase 4: Pairwise matching ---
+        val matchSchedule = if (ablation.useFlightPathOptimization) {
+            FlightPathAnalyzer.buildMatchSchedule(exifList)
+        } else {
+            FlightPathAnalyzer.fullSchedule(n)
+        }
         val matchStart = System.nanoTime()
         val pairCount = matchSchedule.pairs.size
         var totalMatches = 0
@@ -134,32 +141,49 @@ class SemanticStitchingPipeline(
             if (cancelled) return@flow
             emit(StitchingProgress.Matching(matchIdx + 1, pairCount))
 
-            val timer = monitor.startTimer("semantic_match")
-            val semanticResult = semanticMatcher.match(
-                kd0 = allFeatures[i],
-                kd1 = allFeatures[j],
-                semantics0 = allSemantics[i],
-                semantics1 = allSemantics[j],
-                imgW0 = bitmaps[i].width,
-                imgH0 = bitmaps[i].height,
-                imgW1 = bitmaps[j].width,
-                imgH1 = bitmaps[j].height,
-            )
-            timer.stop()
+            // Use semantic matching or fallback to FLANN
+            val matchedPts0: FloatArray
+            val matchedPts1: FloatArray
+            val matchCount: Int
 
-            if (semanticResult.count < 10) continue
+            if (ablation.useSemanticAnalysis && ablation.useSemanticMatching && allSemantics.isNotEmpty()) {
+                val timer = monitor.startTimer("semantic_match")
+                val semanticResult = semanticMatcher.match(
+                    kd0 = allFeatures[i],
+                    kd1 = allFeatures[j],
+                    semantics0 = allSemantics[i],
+                    semantics1 = allSemantics[j],
+                    imgW0 = bitmaps[i].width,
+                    imgH0 = bitmaps[i].height,
+                    imgW1 = bitmaps[j].width,
+                    imgH1 = bitmaps[j].height,
+                )
+                timer.stop()
+                matchedPts0 = semanticResult.matchedPts0
+                matchedPts1 = semanticResult.matchedPts1
+                matchCount = semanticResult.count
+            } else {
+                val timer = monitor.startTimer("flann_match")
+                val result = semanticMatcher.baseMatcher.match(allFeatures[i], allFeatures[j])
+                timer.stop()
+                matchedPts0 = result.matchedPts0
+                matchedPts1 = result.matchedPts1
+                matchCount = result.count
+            }
+
+            if (matchCount < 10) continue
 
             // Build point lists for RANSAC
             val pts0List = mutableListOf<Point>()
             val pts1List = mutableListOf<Point>()
-            for (k in 0 until semanticResult.count) {
+            for (k in 0 until matchCount) {
                 pts0List.add(Point(
-                    semanticResult.matchedPts0[k * 2].toDouble(),
-                    semanticResult.matchedPts0[k * 2 + 1].toDouble(),
+                    matchedPts0[k * 2].toDouble(),
+                    matchedPts0[k * 2 + 1].toDouble(),
                 ))
                 pts1List.add(Point(
-                    semanticResult.matchedPts1[k * 2].toDouble(),
-                    semanticResult.matchedPts1[k * 2 + 1].toDouble(),
+                    matchedPts1[k * 2].toDouble(),
+                    matchedPts1[k * 2 + 1].toDouble(),
                 ))
             }
             val pts0Mat = MatOfPoint2f().apply { fromList(pts0List) }
@@ -199,16 +223,57 @@ class SemanticStitchingPipeline(
         val imageWidth = bitmaps[0].width
         val imageHeight = bitmaps[0].height
 
-        val timer5 = monitor.startTimer("fov_calibration")
-        val calibratedFov = FovCalibrator.calibrateFov(
-            homographies = homographies.values.toList(),
-            imageWidth = imageWidth,
-            imageHeight = imageHeight,
-        )
-        timer5.stop()
-        Log.i(TAG, "Calibrated FOV: ${"%.1f".format(calibratedFov)} degrees")
+        val calibratedFov = if (ablation.useFovCalibration) {
+            val timer5 = monitor.startTimer("fov_calibration")
+            val fov = FovCalibrator.calibrateFov(
+                homographies = homographies.values.toList(),
+                imageWidth = imageWidth,
+                imageHeight = imageHeight,
+            )
+            timer5.stop()
+            Log.i(TAG, "Calibrated FOV: ${"%.1f".format(fov)} degrees")
+            fov
+        } else {
+            val fallback = exifList.firstOrNull()?.estimateFovH(imageWidth)?.toDouble() ?: 82.0
+            Log.i(TAG, "Ablation: fixed FOV ${"%.1f".format(fallback)} degrees")
+            fallback
+        }
 
         val K = RotationEstimator.estimateIntrinsics(imageWidth, imageHeight, calibratedFov)
+
+        // Check rotation model fitness — fall back to homography if parallax detected
+        val rotationScores = homographies.values.map { H ->
+            RotationEstimator.rotationModelFitScore(H, K)
+        }
+        val avgScore = rotationScores.average()
+        Log.i(TAG, "Rotation model fit: avg=${"%.3f".format(avgScore)}")
+
+        if (avgScore < 0.7) {
+            Log.w(TAG, "Rotation model poor, falling back to homography stitching")
+            K.release()
+
+            val panorama = HomographyStitcher.stitch(bitmaps, matchInfos, n, ablation)
+            val stitchMs = (System.nanoTime() - stitchStart) / 1_000_000
+            val totalMs = (System.nanoTime() - totalStart) / 1_000_000
+
+            val resultBitmap = Bitmap.createBitmap(panorama.cols(), panorama.rows(), Bitmap.Config.ARGB_8888)
+            Utils.matToBitmap(panorama, resultBitmap)
+            panorama.release()
+
+            emit(StitchingProgress.Complete(StitchingResult(
+                panorama = resultBitmap,
+                numImages = n,
+                totalTimeMs = totalMs,
+                featureExtractionMs = featureMs,
+                matchingMs = matchMs,
+                stitchingMs = stitchMs,
+                totalKeypoints = totalKeypoints,
+                totalMatches = totalMatches,
+                provider = monitor.currentProvider,
+                isEquirectangular = false,
+            )))
+            return@flow
+        }
 
         emit(StitchingProgress.Stitching(R.string.stitch_estimating_rotations))
         val timer6 = monitor.startTimer("rotation_estimation")
@@ -232,35 +297,61 @@ class SemanticStitchingPipeline(
 
         emit(StitchingProgress.Stitching(R.string.stitch_computing_global_rotations))
         val timer8 = monitor.startTimer("rotation_averaging")
-        var globalRotations = RotationAverager.robustRotationAveraging(
-            relativeRotations = relativeRotations,
-            order = order,
-            adjacency = adjacency,
-        )
-        timer8.stop()
-
-        val timer9 = monitor.startTimer("loop_closure")
-        val loopClosures = LoopClosureDetector.detectLoopClosures(adjacency, order)
-        if (loopClosures.isNotEmpty()) {
-            emit(StitchingProgress.Stitching(R.string.stitch_correcting_loop))
-            globalRotations = LoopClosureDetector.enforceLoopClosure(
-                globalRotations = globalRotations,
+        var globalRotations = if (ablation.useRobustRotationAveraging) {
+            RotationAverager.robustRotationAveraging(
                 relativeRotations = relativeRotations,
-                loopClosures = loopClosures,
                 order = order,
+                adjacency = adjacency,
+            )
+        } else {
+            RotationAverager.computeGlobalRotations(
+                relativeRotations = relativeRotations,
+                order = order,
+                adjacency = adjacency,
             )
         }
-        timer9.stop()
+        timer8.stop()
 
-        emit(StitchingProgress.Stitching(R.string.stitch_bundle_adjustment))
-        val timer10 = monitor.startTimer("bundle_adjustment")
-        globalRotations = BundleAdjuster.optimize(
-            globalRotations = globalRotations,
-            matchData = matchInfos,
-            order = order,
-            K = K,
-        )
-        timer10.stop()
+        if (ablation.useLoopClosure) {
+            val timer9 = monitor.startTimer("loop_closure")
+            val loopClosures = LoopClosureDetector.detectLoopClosures(adjacency, order)
+            if (loopClosures.isNotEmpty()) {
+                emit(StitchingProgress.Stitching(R.string.stitch_correcting_loop))
+                globalRotations = LoopClosureDetector.enforceLoopClosure(
+                    globalRotations = globalRotations,
+                    relativeRotations = relativeRotations,
+                    loopClosures = loopClosures,
+                    order = order,
+                )
+            }
+            timer9.stop()
+        }
+
+        if (ablation.useBundleAdjustment) {
+            emit(StitchingProgress.Stitching(R.string.stitch_bundle_adjustment))
+            val timer10 = monitor.startTimer("bundle_adjustment")
+            globalRotations = BundleAdjuster.optimize(
+                globalRotations = globalRotations,
+                matchData = matchInfos,
+                order = order,
+                K = K,
+            )
+            timer10.stop()
+        }
+
+        // Gain compensation
+        if (ablation.useGainCompensation) {
+            val mats = bitmaps.map { bmp ->
+                val mat = org.opencv.core.Mat()
+                org.opencv.android.Utils.bitmapToMat(bmp, mat)
+                mat
+            }
+            GainCompensator.compensate(mats, globalRotations, globalRotations.keys.first())
+            for ((i, mat) in mats.withIndex()) {
+                org.opencv.android.Utils.matToBitmap(mat, bitmaps[i])
+                mat.release()
+            }
+        }
 
         emit(StitchingProgress.Stitching(R.string.stitch_projecting_equirect))
         val timer11 = monitor.startTimer("spherical_projection")
@@ -302,6 +393,7 @@ class SemanticStitchingPipeline(
                 totalKeypoints = totalKeypoints,
                 totalMatches = totalMatches,
                 provider = monitor.currentProvider,
+                isEquirectangular = true,
             )
         ))
     }

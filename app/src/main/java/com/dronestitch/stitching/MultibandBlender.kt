@@ -29,7 +29,7 @@ object MultibandBlender {
     fun blend(
         images: List<Mat>,
         masks: List<Mat>,
-        numBands: Int = 5,
+        numBands: Int = 4,
     ): Mat {
         if (images.isEmpty()) return Mat()
         if (images.size == 1) return images[0].clone()
@@ -67,11 +67,11 @@ object MultibandBlender {
         val allWeightPyramids = mutableListOf<List<Mat>>()
 
         // Compute transition width from image dimensions
-        val transitionWidth = maxOf(50, minOf(outW, outH) * 3 / 100)
+        val transitionWidth = maxOf(30, minOf(outW, outH) * 2 / 100)
 
         for (i in resizedImages.indices) {
             val imgF = Mat()
-            resizedImages[i].convertTo(imgF, CvType.CV_32FC3)
+            resizedImages[i].convertTo(imgF, CvType.CV_32F)
             allLaplacians.add(buildLaplacianPyramid(imgF, numBands))
             imgF.release()
 

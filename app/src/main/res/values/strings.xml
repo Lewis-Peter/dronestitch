@@ -10,8 +10,9 @@
 
     <!-- HomeScreen -->
     <string name="home_images_selected">%d images selected</string>
-    <string name="home_empty_hint">Import drone images to get started</string>
-    <string name="home_import">Import Images</string>
+    <string name="home_empty_hint">Import a folder or capture photos to get started</string>
+    <string name="home_import">Import Folder</string>
+    <string name="home_camera_capture">Camera</string>
     <string name="home_mode_fast">Fast (FLANN)</string>
     <string name="home_mode_quality">Quality (LightGlue)</string>
     <string name="home_mode_spherical">Spherical (360°)</string>
@@ -71,6 +72,8 @@
     <string name="result_panorama_desc">Panorama result</string>
     <string name="result_saved">Saved to Pictures/DroneStitch/%s</string>
     <string name="result_export_failed">Export failed: %s</string>
+    <string name="result_open_360">View 360° in Google Photos</string>
+    <string name="result_open_gallery">Open in Gallery</string>
 
     <!-- ComparisonScreen -->
     <string name="compare_title">NPU vs CPU Comparison</string>
@@ -109,6 +112,20 @@
     <string name="semantic_angle_upward">Looking Up</string>
     <string name="semantic_angle_downward">Looking Down</string>
     <string name="semantic_angle_unknown">Unknown</string>
+
+    <!-- Ablation Experiment -->
+    <string name="ablation_title">Ablation</string>
+    <string name="ablation_expand">Expand</string>
+    <string name="ablation_collapse">Collapse</string>
+    <string name="ablation_flight_path">Flight Path Optimization</string>
+    <string name="ablation_gain_compensation">Gain Compensation</string>
+    <string name="ablation_multiband_blending">Multiband Blending</string>
+    <string name="ablation_fov_calibration">FOV Auto-Calibration</string>
+    <string name="ablation_irls">IRLS Rotation Averaging</string>
+    <string name="ablation_loop_closure">Loop Closure</string>
+    <string name="ablation_bundle_adjustment">Bundle Adjustment</string>
+    <string name="ablation_semantic_analysis">Semantic Analysis</string>
+    <string name="ablation_semantic_matching">Semantic Matching</string>
 
     <!-- PerformanceOverlay -->
     <string name="perf_provider">Provider: %s</string>

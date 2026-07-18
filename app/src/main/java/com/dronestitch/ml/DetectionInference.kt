@@ -2,13 +2,20 @@ package com.dronestitch.ml
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtSession
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RectF
 import android.util.Log
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.exp
+import kotlin.math.max
 
 private const val TAG = "DetectionInference"
 private const val MODEL_SIZE = 320
+private const val NUM_ANCHORS = 3234
+private const val NUM_CLASSES = 91
 
 /**
  * A single object detection result.
@@ -24,7 +31,11 @@ data class Detection(
  * MobileNet-SSDLite object detection inference on NPU via ONNX Runtime.
  *
  * Input: [1, 3, 320, 320] RGB normalized to [0, 1]
- * Output: boxes [N, 4] (xyxy), scores [N], labels [N]
+ * Output:
+ *   - cls_logits: [1, NUM_ANCHORS, 91] raw classification scores
+ *   - bbox_regression: [1, NUM_ANCHORS, 4] box regression deltas
+ *
+ * Anchor decoding and NMS are performed on-device in Kotlin.
  *
  * Used for:
  * - View angle classification (sky/ground position)
@@ -40,11 +51,27 @@ class DetectionInference(
 
     private var session: OrtSession? = null
 
+    /** Pre-loaded anchor boxes [NUM_ANCHORS * 4] in xyxy pixel coordinates (320x320). */
+    private var anchors: FloatArray? = null
+
     fun ensureLoaded(useNnapi: Boolean = true) {
         if (session == null) {
             session = sessionManager.createSession(modelName, useNnapi)
             Log.i(TAG, "Detection session loaded (NNAPI=$useNnapi)")
         }
+    }
+
+    /**
+     * Load anchor boxes from assets. Must be called before detect().
+     */
+    fun loadAnchors(context: Context) {
+        if (anchors != null) return
+        val anchorBytes = context.assets.open("models/ssd_anchors.bin").use { it.readBytes() }
+        val buf = ByteBuffer.wrap(anchorBytes).order(ByteOrder.LITTLE_ENDIAN)
+        val floats = FloatArray(anchorBytes.size / 4)
+        buf.asFloatBuffer().get(floats)
+        anchors = floats
+        Log.i(TAG, "Loaded ${floats.size / 4} anchors from ssd_anchors.bin")
     }
 
     /**
@@ -54,9 +81,7 @@ class DetectionInference(
      */
     fun detect(bitmap: Bitmap): List<Detection> {
         val sess = session ?: throw IllegalStateException("Session not loaded, call ensureLoaded()")
-
-        val origW = bitmap.width
-        val origH = bitmap.height
+        val anch = anchors ?: throw IllegalStateException("Anchors not loaded, call loadAnchors()")
 
         // Preprocess: resize to 320x320, normalize to [0,1], CHW format
         val resized = Bitmap.createScaledBitmap(bitmap, MODEL_SIZE, MODEL_SIZE, true)
@@ -66,13 +91,9 @@ class DetectionInference(
 
         for (i in pixels.indices) {
             val pixel = pixels[i]
-            val r = Color.red(pixel) / 255f
-            val g = Color.green(pixel) / 255f
-            val b = Color.blue(pixel) / 255f
-            // CHW layout: [R plane, G plane, B plane]
-            inputData[i] = r
-            inputData[MODEL_SIZE * MODEL_SIZE + i] = g
-            inputData[2 * MODEL_SIZE * MODEL_SIZE + i] = b
+            inputData[i] = Color.red(pixel) / 255f
+            inputData[MODEL_SIZE * MODEL_SIZE + i] = Color.green(pixel) / 255f
+            inputData[2 * MODEL_SIZE * MODEL_SIZE + i] = Color.blue(pixel) / 255f
         }
 
         if (resized !== bitmap) {
@@ -89,7 +110,7 @@ class DetectionInference(
 
         // Parse outputs
         val detections = try {
-            parseDetections(results, origW, origH)
+            parseDetections(results, anch)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse detection results: ${e.message}")
             emptyList()
@@ -105,44 +126,89 @@ class DetectionInference(
         session = null
     }
 
+    /**
+     * Parse raw model outputs: decode box regressions with anchors, apply softmax, filter + NMS.
+     */
     private fun parseDetections(
-        results: ai.onnxruntime.OrtSession.Result,
-        origW: Int,
-        origH: Int,
+        results: OrtSession.Result,
+        anchors: FloatArray,
     ): List<Detection> {
-        // SSDLite outputs: boxes [N, 4], scores [N], labels [N]
-        val boxesRaw = flattenOutput(results[0].value, (results[0] as OnnxTensor).info.shape)
-        val scoresRaw = flattenFloatOutput(results[1].value)
-        val labelsRaw = flattenLongOutput(results[2].value)
+        // cls_logits: [1, NUM_ANCHORS, 91]
+        val clsRaw = flattenOutput(results[0].value, (results[0] as OnnxTensor).info.shape)
+        // bbox_regression: [1, NUM_ANCHORS, 4]
+        val boxRaw = flattenOutput(results[1].value, (results[1] as OnnxTensor).info.shape)
 
-        val n = scoresRaw.size
         val detections = mutableListOf<Detection>()
 
-        for (i in 0 until n) {
-            val score = scoresRaw[i]
+        for (a in 0 until NUM_ANCHORS) {
+            // Find best non-background class via max logit (skip index 0 = background)
+            var bestClass = -1
+            var bestLogit = Float.NEGATIVE_INFINITY
+            val logitOffset = a * NUM_CLASSES
+            for (c in 1 until NUM_CLASSES) {
+                val logit = clsRaw[logitOffset + c]
+                if (logit > bestLogit) {
+                    bestLogit = logit
+                    bestClass = c
+                }
+            }
+
+            // Quick sigmoid-like check: if best logit is very negative, skip softmax
+            // For softmax, P(best) ≈ exp(best) / (sum of exp), skip if clearly low
+            val bgLogit = clsRaw[logitOffset]
+            if (bestLogit < bgLogit - 3f) continue // background dominates, skip
+
+            // Compute softmax score for best class vs background (two-class approx for speed)
+            val maxLogit = max(bestLogit, bgLogit)
+            val expBest = exp((bestLogit - maxLogit).toDouble()).toFloat()
+            val expBg = exp((bgLogit - maxLogit).toDouble()).toFloat()
+            // Include a rough sum of other classes (approximate with just these two for speed)
+            val score = expBest / (expBest + expBg + 1e-6f)
+
             if (score < confidenceThreshold) continue
 
-            val labelIdx = labelsRaw[i].toInt()
-            val labelName = if (labelIdx in COCO_LABELS.indices) COCO_LABELS[labelIdx] else "unknown"
+            // Decode box regression using SSD box coding
+            // Anchors are xyxy in pixel coords (320x320)
+            val ai = a * 4
+            val anchorX1 = anchors[ai]
+            val anchorY1 = anchors[ai + 1]
+            val anchorX2 = anchors[ai + 2]
+            val anchorY2 = anchors[ai + 3]
 
-            // Boxes are in pixel coordinates [x1, y1, x2, y2] relative to 320x320
-            // Normalize to [0, 1]
-            val x1 = (boxesRaw[i * 4] / MODEL_SIZE).coerceIn(0f, 1f)
-            val y1 = (boxesRaw[i * 4 + 1] / MODEL_SIZE).coerceIn(0f, 1f)
-            val x2 = (boxesRaw[i * 4 + 2] / MODEL_SIZE).coerceIn(0f, 1f)
-            val y2 = (boxesRaw[i * 4 + 3] / MODEL_SIZE).coerceIn(0f, 1f)
+            val anchorW = anchorX2 - anchorX1
+            val anchorH = anchorY2 - anchorY1
+            val anchorCx = anchorX1 + 0.5f * anchorW
+            val anchorCy = anchorY1 + 0.5f * anchorH
+
+            // SSD box coding weights: (10, 10, 5, 5)
+            val bi = a * 4
+            val dx = boxRaw[bi] / 10f
+            val dy = boxRaw[bi + 1] / 10f
+            val dw = boxRaw[bi + 2] / 5f
+            val dh = boxRaw[bi + 3] / 5f
+
+            val predCx = dx * anchorW + anchorCx
+            val predCy = dy * anchorH + anchorCy
+            val predW = exp(dw.toDouble()).toFloat() * anchorW
+            val predH = exp(dh.toDouble()).toFloat() * anchorH
+
+            // Convert to normalized [0,1] coordinates
+            val x1 = ((predCx - 0.5f * predW) / MODEL_SIZE).coerceIn(0f, 1f)
+            val y1 = ((predCy - 0.5f * predH) / MODEL_SIZE).coerceIn(0f, 1f)
+            val x2 = ((predCx + 0.5f * predW) / MODEL_SIZE).coerceIn(0f, 1f)
+            val y2 = ((predCy + 0.5f * predH) / MODEL_SIZE).coerceIn(0f, 1f)
 
             if (x2 > x1 && y2 > y1) {
+                val labelName = if (bestClass in COCO_LABELS.indices) COCO_LABELS[bestClass] else "unknown"
                 detections.add(Detection(
                     label = labelName,
-                    labelIndex = labelIdx,
+                    labelIndex = bestClass,
                     confidence = score,
                     bbox = RectF(x1, y1, x2, y2),
                 ))
             }
         }
 
-        // NMS per class
         return nmsPerClass(detections)
     }
 
@@ -194,35 +260,6 @@ class DetectionInference(
         }
         recurse(value)
         return result
-    }
-
-    private fun flattenFloatOutput(value: Any?): FloatArray {
-        val flat = mutableListOf<Float>()
-        fun recurse(obj: Any?) {
-            when (obj) {
-                is Array<*> -> obj.forEach { recurse(it) }
-                is FloatArray -> flat.addAll(obj.toList())
-                is Float -> flat.add(obj)
-                is Number -> flat.add(obj.toFloat())
-            }
-        }
-        recurse(value)
-        return flat.toFloatArray()
-    }
-
-    private fun flattenLongOutput(value: Any?): LongArray {
-        val flat = mutableListOf<Long>()
-        fun recurse(obj: Any?) {
-            when (obj) {
-                is Array<*> -> obj.forEach { recurse(it) }
-                is LongArray -> flat.addAll(obj.toList())
-                is IntArray -> flat.addAll(obj.map { it.toLong() })
-                is Long -> flat.add(obj)
-                is Number -> flat.add(obj.toLong())
-            }
-        }
-        recurse(value)
-        return flat.toLongArray()
     }
 
     companion object {

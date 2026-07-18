@@ -137,7 +137,7 @@ object FlightPathAnalyzer {
         )
     }
 
-    private fun fullSchedule(n: Int): MatchSchedule {
+    fun fullSchedule(n: Int): MatchSchedule {
         val pairs = mutableListOf<Pair<Int, Int>>()
         for (i in 0 until n) {
             for (j in i + 1 until n) {

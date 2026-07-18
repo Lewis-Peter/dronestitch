@@ -4,30 +4,145 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Drone body -->
+
+    <!-- === 360 Panorama capture arc (270 deg, top to left clockwise) === -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2.2"
+        android:strokeAlpha="0.5"
+        android:strokeLineCap="round"
+        android:pathData="M54,28 A26,26,0,1,1,28,54"/>
+
+    <!-- Tick marks on arc (stitch indicators) -->
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeAlpha="0.6"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M80,54 h2.5"/>
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeAlpha="0.6"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M54,80 v2.5"/>
+
+    <!-- === Propeller glow discs (motion blur) === -->
+    <path
+        android:fillColor="#00BCD4"
+        android:fillAlpha="0.1"
+        android:pathData="M37,37 m-10,0 a10,10 0 1,1 20,0 a10,10 0 1,1 -20,0"/>
+    <path
+        android:fillColor="#00BCD4"
+        android:fillAlpha="0.1"
+        android:pathData="M71,37 m-10,0 a10,10 0 1,1 20,0 a10,10 0 1,1 -20,0"/>
+    <path
+        android:fillColor="#00BCD4"
+        android:fillAlpha="0.1"
+        android:pathData="M37,71 m-10,0 a10,10 0 1,1 20,0 a10,10 0 1,1 -20,0"/>
+    <path
+        android:fillColor="#00BCD4"
+        android:fillAlpha="0.1"
+        android:pathData="M71,71 m-10,0 a10,10 0 1,1 20,0 a10,10 0 1,1 -20,0"/>
+
+    <!-- === Propeller blades (rotated ellipses) === -->
+    <!-- Top-left, tilted 25deg -->
+    <group android:pivotX="37" android:pivotY="37" android:rotation="25">
+        <path
+            android:fillColor="#26C6DA"
+            android:pathData="M37,37 m-8.5,0 a8.5,2.2 0 1,1 17,0 a8.5,2.2 0 1,1 -17,0"/>
+    </group>
+    <!-- Top-right, tilted -25deg -->
+    <group android:pivotX="71" android:pivotY="37" android:rotation="-25">
+        <path
+            android:fillColor="#26C6DA"
+            android:pathData="M71,37 m-8.5,0 a8.5,2.2 0 1,1 17,0 a8.5,2.2 0 1,1 -17,0"/>
+    </group>
+    <!-- Bottom-left, tilted -25deg -->
+    <group android:pivotX="37" android:pivotY="71" android:rotation="-25">
+        <path
+            android:fillColor="#26C6DA"
+            android:pathData="M37,71 m-8.5,0 a8.5,2.2 0 1,1 17,0 a8.5,2.2 0 1,1 -17,0"/>
+    </group>
+    <!-- Bottom-right, tilted 25deg -->
+    <group android:pivotX="71" android:pivotY="71" android:rotation="25">
+        <path
+            android:fillColor="#26C6DA"
+            android:pathData="M71,71 m-8.5,0 a8.5,2.2 0 1,1 17,0 a8.5,2.2 0 1,1 -17,0"/>
+    </group>
+
+    <!-- === Drone arms === -->
+    <path
+        android:strokeColor="#CFD8DC"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M50.5,50.5 L37,37"/>
+    <path
+        android:strokeColor="#CFD8DC"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M57.5,50.5 L71,37"/>
+    <path
+        android:strokeColor="#CFD8DC"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M50.5,57.5 L37,71"/>
+    <path
+        android:strokeColor="#CFD8DC"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M57.5,57.5 L71,71"/>
+
+    <!-- === Motor hubs === -->
+    <path
+        android:fillColor="#B0BEC5"
+        android:pathData="M37,37 m-2.8,0 a2.8,2.8 0 1,1 5.6,0 a2.8,2.8 0 1,1 -5.6,0"/>
+    <path
+        android:fillColor="#B0BEC5"
+        android:pathData="M71,37 m-2.8,0 a2.8,2.8 0 1,1 5.6,0 a2.8,2.8 0 1,1 -5.6,0"/>
+    <path
+        android:fillColor="#B0BEC5"
+        android:pathData="M37,71 m-2.8,0 a2.8,2.8 0 1,1 5.6,0 a2.8,2.8 0 1,1 -5.6,0"/>
+    <path
+        android:fillColor="#B0BEC5"
+        android:pathData="M71,71 m-2.8,0 a2.8,2.8 0 1,1 5.6,0 a2.8,2.8 0 1,1 -5.6,0"/>
+
+    <!-- === Drone body (rounded rectangle) === -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,40 L62,48 L54,56 L46,48 Z"/>
-    <!-- Arms -->
+        android:pathData="M49,49.5 Q49,46 52.5,46 L55.5,46 Q59,46 59,49.5 L59,58.5 Q59,62 55.5,62 L52.5,62 Q49,62 49,58.5 Z"/>
+
+    <!-- Body shadow / depth -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2"
-        android:pathData="M54,44 L38,32 M54,44 L70,32 M54,52 L38,64 M54,52 L70,64"/>
-    <!-- Propellers -->
+        android:fillColor="#B0BEC5"
+        android:fillAlpha="0.3"
+        android:pathData="M49.5,56 L58.5,56 Q58.5,62 55.5,62 L52.5,62 Q49.5,62 49.5,58.5 Z"/>
+
+    <!-- === Camera === -->
+    <!-- Outer ring (housing) -->
     <path
-        android:fillColor="#64B5F6"
-        android:pathData="M38,32 m-6,0 a6,3 0 1,1 12,0 a6,3 0 1,1 -12,0"/>
+        android:fillColor="#263238"
+        android:pathData="M54,54 m-6,0 a6,6 0 1,1 12,0 a6,6 0 1,1 -12,0"/>
+
+    <!-- Inner dark ring -->
     <path
-        android:fillColor="#64B5F6"
-        android:pathData="M70,32 m-6,0 a6,3 0 1,1 12,0 a6,3 0 1,1 -12,0"/>
+        android:fillColor="#37474F"
+        android:pathData="M54,54 m-4.8,0 a4.8,4.8 0 1,1 9.6,0 a4.8,4.8 0 1,1 -9.6,0"/>
+
+    <!-- Lens glass (cyan) -->
     <path
-        android:fillColor="#64B5F6"
-        android:pathData="M38,64 m-6,0 a6,3 0 1,1 12,0 a6,3 0 1,1 -12,0"/>
+        android:fillColor="#00ACC1"
+        android:pathData="M54,54 m-3.5,0 a3.5,3.5 0 1,1 7,0 a3.5,3.5 0 1,1 -7,0"/>
+
+    <!-- Lens inner glow -->
     <path
-        android:fillColor="#64B5F6"
-        android:pathData="M70,64 m-6,0 a6,3 0 1,1 12,0 a6,3 0 1,1 -12,0"/>
-    <!-- Camera lens -->
+        android:fillColor="#00E5FF"
+        android:fillAlpha="0.6"
+        android:pathData="M54,54 m-2,0 a2,2 0 1,1 4,0 a2,2 0 1,1 -4,0"/>
+
+    <!-- Lens highlight (specular) -->
     <path
-        android:fillColor="#64B5F6"
-        android:pathData="M54,48 m-3,0 a3,3 0 1,1 6,0 a3,3 0 1,1 -6,0"/>
+        android:fillColor="#E0F7FA"
+        android:pathData="M52.3,52.3 a1.3,1.3 0 1,1 2.6,0 a1.3,1.3 0 1,1 -2.6,0"/>
 </vector>

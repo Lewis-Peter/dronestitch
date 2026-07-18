@@ -10,8 +10,9 @@
 
     <!-- HomeScreen -->
     <string name="home_images_selected">已选择 %d 张图片</string>
-    <string name="home_empty_hint">导入无人机图片以开始</string>
-    <string name="home_import">导入图片</string>
+    <string name="home_empty_hint">导入文件夹或拍摄照片以开始</string>
+    <string name="home_import">导入文件夹</string>
+    <string name="home_camera_capture">拍摄</string>
     <string name="home_mode_fast">快速 (FLANN)</string>
     <string name="home_mode_quality">高质量 (LightGlue)</string>
     <string name="home_mode_spherical">球面 (360°)</string>
@@ -71,6 +72,8 @@
     <string name="result_panorama_desc">全景图结果</string>
     <string name="result_saved">已保存至 Pictures/DroneStitch/%s</string>
     <string name="result_export_failed">导出失败: %s</string>
+    <string name="result_open_360">用 Google 相册查看 360°</string>
+    <string name="result_open_gallery">在相册中打开</string>
 
     <!-- ComparisonScreen -->
     <string name="compare_title">NPU vs CPU 对比</string>
@@ -109,6 +112,20 @@
     <string name="semantic_angle_upward">仰视</string>
     <string name="semantic_angle_downward">俯视</string>
     <string name="semantic_angle_unknown">未知</string>
+
+    <!-- Ablation Experiment -->
+    <string name="ablation_title">消融实验</string>
+    <string name="ablation_expand">展开</string>
+    <string name="ablation_collapse">收起</string>
+    <string name="ablation_flight_path">航线优化匹配</string>
+    <string name="ablation_gain_compensation">增益补偿</string>
+    <string name="ablation_multiband_blending">多频带融合</string>
+    <string name="ablation_fov_calibration">FOV 自动校准</string>
+    <string name="ablation_irls">IRLS 鲁棒旋转平均</string>
+    <string name="ablation_loop_closure">闭环检测</string>
+    <string name="ablation_bundle_adjustment">光束法平差</string>
+    <string name="ablation_semantic_analysis">语义场景分析</string>
+    <string name="ablation_semantic_matching">语义约束匹配</string>
 
     <!-- PerformanceOverlay -->
     <string name="perf_provider">提供者: %s</string>

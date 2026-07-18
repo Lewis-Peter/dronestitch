@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.flow
 import org.opencv.android.Utils
 import org.opencv.calib3d.Calib3d
 import org.opencv.core.*
-import org.opencv.imgproc.Imgproc
 
 private const val TAG = "StitchingPipeline"
 
@@ -27,6 +26,31 @@ enum class StitchingMode {
     /** Semantic-aware: detection + constrained matching + smart seam + rotation pipeline */
     SEMANTIC,
 }
+
+/**
+ * Ablation experiment configuration — toggle individual pipeline modules on/off.
+ * All defaults = full pipeline (no ablation).
+ */
+data class AblationConfig(
+    /** Use EXIF-based flight path analysis for sparse matching (off = brute force O(n²)) */
+    val useFlightPathOptimization: Boolean = true,
+    /** Gain/exposure compensation before blending */
+    val useGainCompensation: Boolean = true,
+    /** Multi-band blending via Laplacian pyramids (off = distance-weighted average) */
+    val useMultibandBlending: Boolean = true,
+    /** Auto-calibrate FOV from homographies (off = fixed 82° default) */
+    val useFovCalibration: Boolean = true,
+    /** IRLS robust rotation averaging (off = simple BFS propagation) */
+    val useRobustRotationAveraging: Boolean = true,
+    /** Loop closure detection and correction */
+    val useLoopClosure: Boolean = true,
+    /** Levenberg-Marquardt bundle adjustment */
+    val useBundleAdjustment: Boolean = true,
+    /** Semantic scene analysis: detection + sky/ground + view angle */
+    val useSemanticAnalysis: Boolean = true,
+    /** Semantic-constrained matching (requires useSemanticAnalysis) */
+    val useSemanticMatching: Boolean = true,
+)
 
 sealed class StitchingProgress {
     data class Loading(val current: Int, val total: Int) : StitchingProgress()
@@ -55,13 +79,8 @@ data class StitchingResult(
     val totalKeypoints: Int,
     val totalMatches: Int,
     val provider: ExecutionProvider,
-)
-
-private data class PairMatchData(
-    val pts0: MatOfPoint2f,
-    val pts1: MatOfPoint2f,
-    val homography: Mat,
-    val inliers: Int,
+    /** True for spherical/semantic pipeline output (equirectangular projection). */
+    val isEquirectangular: Boolean = false,
 )
 
 class StitchingPipeline(
@@ -83,6 +102,7 @@ class StitchingPipeline(
     fun stitch(
         imageUris: List<Uri>,
         mode: StitchingMode,
+        ablation: AblationConfig = AblationConfig(),
     ): Flow<StitchingProgress> = flow {
         cancelled = false
         val totalStart = System.nanoTime()
@@ -128,12 +148,16 @@ class StitchingPipeline(
 
         val featureMs = (System.nanoTime() - featureStart) / 1_000_000
 
-        // --- Phase 3: Pairwise matching (flight-path optimized) ---
-        val matchSchedule = FlightPathAnalyzer.buildMatchSchedule(exifList)
+        // --- Phase 3: Pairwise matching ---
+        val matchSchedule = if (ablation.useFlightPathOptimization) {
+            FlightPathAnalyzer.buildMatchSchedule(exifList)
+        } else {
+            FlightPathAnalyzer.fullSchedule(n)
+        }
         val matchStart = System.nanoTime()
         val pairCount = matchSchedule.pairs.size
         var totalMatches = 0
-        val matchData = mutableMapOf<Pair<Int, Int>, PairMatchData>()
+        val matchData = mutableMapOf<Pair<Int, Int>, MatchInfo>()
 
         for ((matchIdx, pair) in matchSchedule.pairs.withIndex()) {
             val (i, j) = pair
@@ -186,7 +210,8 @@ class StitchingPipeline(
             if (inlierCount < 10) continue
 
             totalMatches += inlierCount
-            matchData[i to j] = PairMatchData(pts0Mat, pts1Mat, H, inlierCount)
+            matchData[i to j] = MatchInfo(pts0Mat, pts1Mat, H, inlierCount)
+            Log.d(TAG, "Pair ($i,$j): ${result.count} matches → $inlierCount inliers")
         }
 
         val matchMs = (System.nanoTime() - matchStart) / 1_000_000
@@ -201,7 +226,7 @@ class StitchingPipeline(
         val stitchStart = System.nanoTime()
 
         val panorama = try {
-            stitchWithHomographies(bitmaps, matchData, n)
+            HomographyStitcher.stitch(bitmaps, matchData, n, ablation)
         } catch (e: Exception) {
             Log.e(TAG, "Stitching failed", e)
             emit(StitchingProgress.Error(R.string.error_stitch_failed, listOf(e.message ?: "")))
@@ -230,145 +255,4 @@ class StitchingPipeline(
         ))
     }
 
-    /**
-     * Stitch images using a homography chain with distance-weighted blending.
-     * Reference image is selected as the one with most connections.
-     */
-    private fun stitchWithHomographies(
-        bitmaps: List<Bitmap>,
-        matchData: Map<Pair<Int, Int>, PairMatchData>,
-        n: Int,
-    ): Mat {
-        // Find reference image (most connections)
-        val connectionCount = IntArray(n)
-        for ((pair, _) in matchData) {
-            connectionCount[pair.first]++
-            connectionCount[pair.second]++
-        }
-        val refIdx = connectionCount.indices.maxByOrNull { connectionCount[it] } ?: 0
-
-        // Build homography chain via BFS
-        val globalH = mutableMapOf<Int, Mat>()
-        globalH[refIdx] = Mat.eye(3, 3, CvType.CV_64F)
-
-        val visited = mutableSetOf(refIdx)
-        val queue = ArrayDeque<Int>()
-        queue.add(refIdx)
-
-        while (queue.isNotEmpty()) {
-            val current = queue.removeFirst()
-            for (j in 0 until n) {
-                if (j in visited) continue
-
-                val h = findPairHomography(current, j, matchData) ?: continue
-                val globalHj = Mat()
-                Core.gemm(globalH[current], h, 1.0, Mat(), 0.0, globalHj)
-                globalH[j] = globalHj
-                visited.add(j)
-                queue.add(j)
-            }
-        }
-
-        // Convert bitmaps to Mats
-        val mats = bitmaps.map { bmp ->
-            val mat = Mat()
-            Utils.bitmapToMat(bmp, mat)
-            mat
-        }
-
-        // Compute output bounding box
-        var minX = 0.0; var minY = 0.0; var maxX = 0.0; var maxY = 0.0
-
-        for ((idx, H) in globalH) {
-            val w = mats[idx].cols().toDouble()
-            val h = mats[idx].rows().toDouble()
-            val corners = MatOfPoint2f(
-                Point(0.0, 0.0), Point(w, 0.0), Point(w, h), Point(0.0, h)
-            )
-            val transformed = MatOfPoint2f()
-            Core.perspectiveTransform(corners, transformed, H)
-
-            for (pt in transformed.toArray()) {
-                minX = minOf(minX, pt.x)
-                minY = minOf(minY, pt.y)
-                maxX = maxOf(maxX, pt.x)
-                maxY = maxOf(maxY, pt.y)
-            }
-        }
-
-        val outW = (maxX - minX).toInt().coerceIn(1, 16000)
-        val outH = (maxY - minY).toInt().coerceIn(1, 8000)
-
-        val offset = Mat.eye(3, 3, CvType.CV_64F)
-        offset.put(0, 2, -minX)
-        offset.put(1, 2, -minY)
-
-        // Warp and blend with distance weighting
-        val result = Mat.zeros(outH, outW, CvType.CV_32FC3)
-        val weightSum = Mat.zeros(outH, outW, CvType.CV_32F)
-
-        for ((idx, H) in globalH) {
-            val finalH = Mat()
-            Core.gemm(offset, H, 1.0, Mat(), 0.0, finalH)
-
-            val src = Mat()
-            mats[idx].convertTo(src, CvType.CV_32FC3)
-
-            val warped = Mat()
-            Imgproc.warpPerspective(src, warped, finalH, Size(outW.toDouble(), outH.toDouble()))
-
-            val mask = Mat(mats[idx].rows(), mats[idx].cols(), CvType.CV_8U, Scalar(255.0))
-            val warpedMask = Mat()
-            Imgproc.warpPerspective(mask, warpedMask, finalH, Size(outW.toDouble(), outH.toDouble()))
-
-            val dist = Mat()
-            Imgproc.distanceTransform(warpedMask, dist, Imgproc.DIST_L2, 5)
-            Core.normalize(dist, dist, 0.0, 1.0, Core.NORM_MINMAX)
-
-            val channels = mutableListOf<Mat>()
-            Core.split(warped, channels)
-            for (c in channels) {
-                Core.multiply(c, dist, c)
-            }
-            val weightedWarped = Mat()
-            Core.merge(channels, weightedWarped)
-
-            Core.add(result, weightedWarped, result)
-            Core.add(weightSum, dist, weightSum)
-
-            src.release(); warped.release(); mask.release(); warpedMask.release()
-            dist.release(); weightedWarped.release(); channels.forEach { it.release() }
-            finalH.release()
-        }
-
-        // Normalize
-        val weight3 = Mat()
-        Core.merge(listOf(weightSum, weightSum, weightSum), weight3)
-        Core.add(weight3, Scalar(1e-6, 1e-6, 1e-6), weight3)
-        Core.divide(result, weight3, result)
-
-        val output = Mat()
-        result.convertTo(output, CvType.CV_8UC3)
-
-        result.release(); weightSum.release(); weight3.release()
-        mats.forEach { it.release() }
-        globalH.values.forEach { it.release() }
-        offset.release()
-
-        return output
-    }
-
-    private fun findPairHomography(
-        i: Int,
-        j: Int,
-        matchData: Map<Pair<Int, Int>, PairMatchData>,
-    ): Mat? {
-        matchData[i to j]?.let { return it.homography }
-        matchData[j to i]?.let {
-            val inv = Mat()
-            Core.invert(it.homography, inv)
-            return inv
-        }
-        return null
-    }
 }

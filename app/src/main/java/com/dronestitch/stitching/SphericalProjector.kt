@@ -14,10 +14,16 @@ private const val TAG = "SphericalProjector"
  *
  * For each pixel in the output equirectangular image:
  * 1. Convert (lon, lat) -> unit sphere point (x, y, z)
- * 2. Inverse-rotate into camera frame: xyz_cam = R^T * xyz
+ * 2. Rotate into camera frame: xyz_cam = R * xyz (R is world-to-camera)
  * 3. Check if point is in front of camera (z > 0)
  * 4. Project to pixel: u = fx * x/z + cx, v = fy * y/z + cy
- * 5. Sample from source image using bilinear interpolation
+ * 5. Sample from source image using Lanczos interpolation
+ *
+ * Optimizations:
+ * - Pre-computed trig lookup tables (cos/sin for lat/lon) shared across all images
+ * - Float arithmetic in the inner loop for NEON SIMD
+ * - Row-by-row map construction to minimize JVM heap usage
+ * - Configurable tile size to trade memory for speed
  *
  * Reference: AutoPano360/autopano/rotation.py project_image_spherical()
  */
@@ -27,11 +33,11 @@ object SphericalProjector {
      * Project all images to equirectangular panorama and merge.
      *
      * @param bitmaps Source images
-     * @param globalRotations Global rotation for each image
+     * @param globalRotations Global rotation for each image (world-to-camera)
      * @param K Camera intrinsics
      * @param outputWidth Output panorama width
      * @param outputHeight Output panorama height
-     * @param tileSize Tile size for chunked processing to avoid OOM
+     * @param tileSize Tile size for chunked processing (larger = faster but more memory)
      * @return Pair of (panorama Mat, combined mask Mat)
      */
     fun projectAndMerge(
@@ -40,97 +46,152 @@ object SphericalProjector {
         K: Mat,
         outputWidth: Int = 8000,
         outputHeight: Int = 4000,
-        tileSize: Int = 2000,
+        tileSize: Int = 4000,
     ): Pair<Mat, Mat> {
+        val t0 = System.nanoTime()
+
         val panorama = Mat.zeros(outputHeight, outputWidth, CvType.CV_32FC3)
         val weightSum = Mat.zeros(outputHeight, outputWidth, CvType.CV_32F)
 
         val kData = DoubleArray(9)
         K.get(0, 0, kData)
-        val fx = kData[0]; val fy = kData[4]
-        val cx = kData[2]; val cy = kData[5]
+        val fxF = kData[0].toFloat(); val fyF = kData[4].toFloat()
+        val cxF = kData[2].toFloat(); val cyF = kData[5].toFloat()
+
+        // Pre-compute trig lookup tables (once, shared across all images)
+        // lat varies with y only; lon varies with x only
+        val cosLat = FloatArray(outputHeight) { y ->
+            cos(PI / 2 - y.toDouble() / outputHeight * PI).toFloat()
+        }
+        val sinLat = FloatArray(outputHeight) { y ->
+            sin(PI / 2 - y.toDouble() / outputHeight * PI).toFloat()
+        }
+        val sinLon = FloatArray(outputWidth) { x ->
+            sin(x.toDouble() / outputWidth * 2 * PI - PI).toFloat()
+        }
+        val cosLon = FloatArray(outputWidth) { x ->
+            cos(x.toDouble() / outputWidth * 2 * PI - PI).toFloat()
+        }
+
+        val trigMs = (System.nanoTime() - t0) / 1_000_000
+        Log.d(TAG, "Trig tables: ${outputHeight}+${outputWidth} values in ${trigMs}ms")
+
+        // Per-image pixel budget: a normal ~68° FOV image covers ~7% of the equirectangular.
+        // Skip if valid pixel count exceeds 30% of output (bad rotation covering entire sphere).
+        val maxValidPixels = (outputWidth.toLong() * outputHeight * 30 / 100)
 
         for ((idx, R) in globalRotations) {
             if (idx >= bitmaps.size) continue
+            val imgStart = System.nanoTime()
 
-            Log.d(TAG, "Projecting image $idx")
-
+            val rgba = Mat()
+            Utils.bitmapToMat(bitmaps[idx], rgba)
             val src = Mat()
-            Utils.bitmapToMat(bitmaps[idx], src)
+            Imgproc.cvtColor(rgba, src, Imgproc.COLOR_RGBA2RGB)
+            rgba.release()
             val srcF = Mat()
-            src.convertTo(srcF, CvType.CV_32FC3)
+            src.convertTo(srcF, CvType.CV_32F)
             src.release()
 
             val imgH = srcF.rows()
             val imgW = srcF.cols()
+            val imgWf = imgW.toFloat()
+            val imgHf = imgH.toFloat()
 
-            // Inverse rotation
-            val Rinv = Mat()
-            Core.transpose(R, Rinv)
-            val rInvData = DoubleArray(9)
-            Rinv.get(0, 0, rInvData)
+            // R is world-to-camera; extract as Float for fast inner loop
+            val rd = DoubleArray(9)
+            R.get(0, 0, rd)
+            val r0 = rd[0].toFloat(); val r1 = rd[1].toFloat(); val r2 = rd[2].toFloat()
+            val r3 = rd[3].toFloat(); val r4 = rd[4].toFloat(); val r5 = rd[5].toFloat()
+            val r6 = rd[6].toFloat(); val r7 = rd[7].toFloat(); val r8 = rd[8].toFloat()
 
-            // Process in tiles to avoid OOM
+            // Process in tiles
+            var validPixelCount = 0L
+            var skippedImage = false
+
             for (tileY in 0 until outputHeight step tileSize) {
+                if (skippedImage) break
                 val tileH = min(tileSize, outputHeight - tileY)
 
                 for (tileX in 0 until outputWidth step tileSize) {
+                    if (skippedImage) break
                     val tileW = min(tileSize, outputWidth - tileX)
 
                     val mapX = Mat(tileH, tileW, CvType.CV_32F)
                     val mapY = Mat(tileH, tileW, CvType.CV_32F)
                     val validMask = Mat(tileH, tileW, CvType.CV_8U)
 
-                    val mapXData = FloatArray(tileH * tileW)
-                    val mapYData = FloatArray(tileH * tileW)
-                    val maskData = ByteArray(tileH * tileW)
+                    // Build remap tables row-by-row (small JVM arrays)
+                    val rowMapX = FloatArray(tileW)
+                    val rowMapY = FloatArray(tileW)
+                    val rowMask = ByteArray(tileW)
+                    var hasAnyValid = false
 
                     for (dy in 0 until tileH) {
                         val y = tileY + dy
-                        val lat = PI / 2 - y.toDouble() / outputHeight * PI
+                        val cl = cosLat[y]
+                        val sl = sinLat[y]
 
                         for (dx in 0 until tileW) {
                             val x = tileX + dx
-                            val lon = x.toDouble() / outputWidth * 2 * PI - PI
+                            val slon = sinLon[x]
+                            val clon = cosLon[x]
 
-                            // Spherical to Cartesian
-                            val cosLat = cos(lat)
-                            val sx = cosLat * sin(lon)
-                            val sy = sin(lat)
-                            val sz = cosLat * cos(lon)
+                            // Spherical to Cartesian (pre-computed trig)
+                            val sx = cl * slon
+                            val sz = cl * clon
+                            // sy = sl (sinLat is independent of x)
 
-                            // Inverse rotation to camera frame
-                            val camX = rInvData[0] * sx + rInvData[1] * sy + rInvData[2] * sz
-                            val camY = rInvData[3] * sx + rInvData[4] * sy + rInvData[5] * sz
-                            val camZ = rInvData[6] * sx + rInvData[7] * sy + rInvData[8] * sz
+                            // World-to-camera rotation
+                            val camX = r0 * sx + r1 * sl + r2 * sz
+                            val camY = r3 * sx + r4 * sl + r5 * sz
+                            val camZ = r6 * sx + r7 * sl + r8 * sz
 
-                            val pixel = dy * tileW + dx
+                            if (camZ > 0.01f) {
+                                val invZ = 1.0f / camZ
+                                val u = fxF * camX * invZ + cxF
+                                val v = fyF * camY * invZ + cyF
 
-                            if (camZ > 0.01) {
-                                val u = (fx * camX / camZ + cx).toFloat()
-                                val v = (fy * camY / camZ + cy).toFloat()
-
-                                if (u >= 0 && u < imgW && v >= 0 && v < imgH) {
-                                    mapXData[pixel] = u
-                                    mapYData[pixel] = v
-                                    maskData[pixel] = 255.toByte()
+                                if (u >= 0f && u < imgWf && v >= 0f && v < imgHf) {
+                                    rowMapX[dx] = u
+                                    rowMapY[dx] = v
+                                    rowMask[dx] = -1 // 0xFF
+                                    hasAnyValid = true
                                     continue
                                 }
                             }
 
-                            mapXData[pixel] = 0f
-                            mapYData[pixel] = 0f
-                            maskData[pixel] = 0
+                            rowMapX[dx] = 0f
+                            rowMapY[dx] = 0f
+                            rowMask[dx] = 0
                         }
+
+                        mapX.put(dy, 0, rowMapX)
+                        mapY.put(dy, 0, rowMapY)
+                        validMask.put(dy, 0, rowMask)
                     }
 
-                    mapX.put(0, 0, mapXData)
-                    mapY.put(0, 0, mapYData)
-                    validMask.put(0, 0, maskData)
+                    // Skip tile if this image has no contribution
+                    if (!hasAnyValid) {
+                        mapX.release()
+                        mapY.release()
+                        validMask.release()
+                        continue
+                    }
+
+                    validPixelCount += Core.countNonZero(validMask)
+                    if (validPixelCount > maxValidPixels) {
+                        Log.w(TAG, "Image $idx covers too many pixels ($validPixelCount/${outputWidth.toLong() * outputHeight}), skipping (bad rotation)")
+                        mapX.release()
+                        mapY.release()
+                        validMask.release()
+                        skippedImage = true
+                        break
+                    }
 
                     // Remap
                     val warped = Mat()
-                    Imgproc.remap(srcF, warped, mapX, mapY, Imgproc.INTER_LINEAR, Core.BORDER_CONSTANT)
+                    Imgproc.remap(srcF, warped, mapX, mapY, Imgproc.INTER_LANCZOS4, Core.BORDER_CONSTANT)
 
                     // Distance-based weight
                     val dist = Mat()
@@ -166,7 +227,8 @@ object SphericalProjector {
             }
 
             srcF.release()
-            Rinv.release()
+            val imgMs = (System.nanoTime() - imgStart) / 1_000_000
+            Log.d(TAG, "Image $idx projected in ${imgMs}ms")
         }
 
         // Normalize by weight
@@ -188,6 +250,9 @@ object SphericalProjector {
         threshold.convertTo(mask, CvType.CV_8U)
         threshold.release()
         weightSum.release()
+
+        val totalMs = (System.nanoTime() - t0) / 1_000_000
+        Log.d(TAG, "Total projection: ${totalMs}ms for ${globalRotations.size} images")
 
         return result to mask
     }

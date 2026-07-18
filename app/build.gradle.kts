@@ -69,6 +69,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.navigation:navigation-compose:2.9.0")
     implementation("androidx.exifinterface:exifinterface:1.4.0")
+    implementation("androidx.documentfile:documentfile:1.1.0")
 
     // ONNX Runtime with NNAPI (1.23.0+ supports 16KB page alignment)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.1")

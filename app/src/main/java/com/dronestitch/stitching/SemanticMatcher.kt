@@ -45,6 +45,9 @@ class SemanticMatcher(
     private val lightGlue: LightGlueInference?,
     private val semanticAnalyzer: SemanticAnalyzer,
 ) {
+    /** Exposed for ablation fallback when semantic matching is disabled. */
+    val baseMatcher: FlannMatcher get() = flannMatcher
+
 
     /**
      * Match features between two images with semantic filtering.

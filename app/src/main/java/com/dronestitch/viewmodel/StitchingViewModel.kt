@@ -1,7 +1,10 @@
 package com.dronestitch.viewmodel
 
 import android.app.Application
+import android.content.ContentUris
 import android.net.Uri
+import android.provider.MediaStore
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dronestitch.R
@@ -83,6 +86,9 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
     private val _isComparing = MutableStateFlow(false)
     val isComparing: StateFlow<Boolean> = _isComparing.asStateFlow()
 
+    private val _ablationConfig = MutableStateFlow(AblationConfig())
+    val ablationConfig: StateFlow<AblationConfig> = _ablationConfig.asStateFlow()
+
     private var stitchJob: Job? = null
 
     init {
@@ -100,8 +106,9 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
                     deviceName = android.os.Build.SOC_MODEL.ifBlank { android.os.Build.HARDWARE },
                 )
             }
-            // Preload detection model for semantic mode
+            // Preload detection model + anchors for semantic mode
             try {
+                detectionInference.loadAnchors(application)
                 detectionInference.ensureLoaded(useNnapi = true)
             } catch (_: Exception) {
                 // Detection model not yet available — semantic mode will fail gracefully
@@ -110,19 +117,19 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun addImages(uris: List<Uri>) {
-        val cr = getApplication<Application>().contentResolver
-        for (uri in uris) {
-            try {
-                cr.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: SecurityException) {
-                // Not all URIs support persistable permissions
-            }
-        }
-        _selectedImages.value = _selectedImages.value + uris
+        _selectedImages.value = uris
+    }
+
+    fun appendImage(uri: Uri) {
+        _selectedImages.value = _selectedImages.value + uri
     }
 
     fun removeImage(uri: Uri) {
         _selectedImages.value = _selectedImages.value - uri
+    }
+
+    fun updateAblation(config: AblationConfig) {
+        _ablationConfig.value = config
     }
 
     fun startStitching(mode: StitchingMode) {
@@ -133,10 +140,11 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
         monitor.reset()
 
         stitchJob = viewModelScope.launch(Dispatchers.Default) {
+            val ablation = _ablationConfig.value
             val flow = when (mode) {
-                StitchingMode.SPHERICAL -> rotationPipeline.stitch(_selectedImages.value, mode)
-                StitchingMode.SEMANTIC -> semanticPipeline.stitch(_selectedImages.value)
-                else -> pipeline.stitch(_selectedImages.value, mode)
+                StitchingMode.SPHERICAL -> rotationPipeline.stitch(_selectedImages.value, mode, ablation)
+                StitchingMode.SEMANTIC -> semanticPipeline.stitch(_selectedImages.value, ablation)
+                else -> pipeline.stitch(_selectedImages.value, mode, ablation)
             }
 
             flow.collect { progress ->
@@ -181,6 +189,51 @@ class StitchingViewModel(application: Application) : AndroidViewModel(applicatio
         stitchJob?.cancel()
         viewModelScope.launch {
             _navigationEvents.emit(NavigationEvent.NavigateToHome)
+        }
+    }
+
+    /**
+     * Auto-benchmark: load images from DCIM/PANORAMA/{folder} via MediaStore and start stitching.
+     * Triggered via: adb shell am start -n com.dronestitch/.MainActivity --es benchmark_folder "001_0219" --es benchmark_mode "SPHERICAL"
+     */
+    fun runBenchmark(folder: String, modeName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val uris = mutableListOf<Uri>()
+
+            val projection = arrayOf(MediaStore.Images.Media._ID)
+            val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
+            val selectionArgs = arrayOf("DCIM/PANORAMA/$folder/%")
+            val sortOrder = "${MediaStore.Images.Media.DISPLAY_NAME} ASC"
+
+            app.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection, selection, selectionArgs, sortOrder,
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idColumn)
+                    uris.add(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id))
+                }
+            }
+
+            Log.i("Benchmark", "Found ${uris.size} images in DCIM/PANORAMA/$folder")
+
+            if (uris.isEmpty()) {
+                Log.e("Benchmark", "No images found — check folder name and permissions")
+                return@launch
+            }
+
+            val mode = try {
+                StitchingMode.valueOf(modeName.uppercase())
+            } catch (_: Exception) {
+                StitchingMode.SPHERICAL
+            }
+
+            _selectedImages.value = uris
+            launch(Dispatchers.Main) {
+                startStitching(mode)
+            }
         }
     }
 

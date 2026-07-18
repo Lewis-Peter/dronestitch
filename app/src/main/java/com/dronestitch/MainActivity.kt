@@ -29,13 +29,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        val benchmarkFolder = intent.getStringExtra("benchmark_folder")
+        val benchmarkMode = intent.getStringExtra("benchmark_mode") ?: "SPHERICAL"
+
         setContent {
             MaterialTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    DroneStitchNavHost()
+                    DroneStitchNavHost(benchmarkFolder = benchmarkFolder, benchmarkMode = benchmarkMode)
                 }
             }
         }
@@ -52,8 +55,19 @@ object AppDestinations {
 @Composable
 private fun DroneStitchNavHost(
     vm: StitchingViewModel = viewModel(),
+    benchmarkFolder: String? = null,
+    benchmarkMode: String = "SPHERICAL",
 ) {
     val navController = rememberNavController()
+
+    // Auto-benchmark: load images from DCIM and start stitching
+    LaunchedEffect(benchmarkFolder) {
+        if (benchmarkFolder != null) {
+            // Wait for models to load
+            kotlinx.coroutines.delay(3000)
+            vm.runBenchmark(benchmarkFolder, benchmarkMode)
+        }
+    }
 
     val selectedImages by vm.selectedImages.collectAsState()
     val npuInfo by vm.npuInfo.collectAsState()
@@ -62,6 +76,7 @@ private fun DroneStitchNavHost(
     val liveMetrics by vm.liveMetrics.collectAsState()
     val comparisonResult by vm.comparisonResult.collectAsState()
     val isComparing by vm.isComparing.collectAsState()
+    val ablationConfig by vm.ablationConfig.collectAsState()
 
     LaunchedEffect(Unit) {
         vm.navigationEvents.collect { event ->
@@ -79,9 +94,12 @@ private fun DroneStitchNavHost(
             HomeScreen(
                 selectedImages = selectedImages,
                 npuInfo = npuInfo,
+                ablationConfig = ablationConfig,
                 onAddImages = vm::addImages,
+                onAppendImage = vm::appendImage,
                 onRemoveImage = vm::removeImage,
                 onStartStitch = vm::startStitching,
+                onUpdateAblation = vm::updateAblation,
             )
         }
         composable(AppDestinations.STITCHING) {
